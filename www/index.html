@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 범용 누락방지 비전검사기 v2</title>
+  <title>PLAKOR 범용 누락방지 비전검사기 v2.1</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -32,7 +32,15 @@
     .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 25px rgba(220,38,38,0.8); }
     .cam-wrapper.state-busy { border-color: var(--warn); }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-    #video, #overlayCanvas { object-fit: cover; }
+    #overlayCanvas, #regCanvas { background: transparent !important; pointer-events: none; }
+
+    /* 카메라 미연결 시 안내 및 재연결 오버레이 */
+    .cam-fallback-overlay {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      background: rgba(15, 23, 42, 0.88); z-index: 10; padding: 16px; text-align: center; gap: 10px;
+    }
+    .cam-fallback-overlay.show { display: flex; }
 
     .status-banner {
       padding: 13px; border-radius: 10px; text-align: center; font-size: 19px; font-weight: 800;
@@ -73,7 +81,6 @@
     }
     .chip.selected { border-color: #38bdf8; background: #1e3a8a; font-weight: bold; }
 
-    /* 포인트 편집 도구 바 */
     .tool-bar {
       display: flex; justify-content: space-between; align-items: center;
       background: #020617; padding: 6px 10px; border-radius: 8px; border: 1px solid #334155;
@@ -102,8 +109,11 @@
 <body>
 
 <header>
-  <div class="brand">PLAKOR VISION v2</div>
-  <div class="db-badge" id="dbStatus">DB 연결 준비중...</div>
+  <div class="brand">PLAKOR VISION v2.1</div>
+  <div style="display:flex; gap:6px; align-items:center;">
+    <button class="btn btn-gray" style="padding:3px 8px; font-size:11px;" onclick="switchCamera()">🔄 카메라전환</button>
+    <div class="db-badge" id="dbStatus">DB 연결 준비중...</div>
+  </div>
 </header>
 
 <main>
@@ -124,6 +134,17 @@
     <div class="cam-wrapper" id="camBox">
       <video id="video" autoplay playsinline muted></video>
       <canvas id="overlayCanvas"></canvas>
+
+      <!-- 카메라 연결 안 될 때 즉시 눌러서 재연결/가이드 확인하는 패널 -->
+      <div class="cam-fallback-overlay" id="camFallback">
+        <div style="font-size:15px; font-weight:bold; color:#facc15;" id="camErrMsg">카메라 영상을 불러오는 중입니다...</div>
+        <div style="font-size:12px; color:#cbd5e1;">카메라가 없거나 권한이 차단된 경우 아래 버튼을 눌러주세요.</div>
+        <div class="btn-row" style="width:100%; max-width:300px;">
+          <button class="btn btn-primary" onclick="startCamera()">📷 카메라 다시 연결</button>
+          <button class="btn btn-warn" onclick="document.getElementById('testImgInput').click()">🖼 테스트 사진으로 판정</button>
+        </div>
+        <input type="file" id="testImgInput" accept="image/*" style="display:none;" onchange="loadTestImageForInspect(event)" />
+      </div>
     </div>
 
     <div class="status-banner" id="statusBanner">품목을 선택하고 지그에 제품을 올리세요</div>
@@ -158,7 +179,6 @@
         </div>
       </div>
 
-      <!-- 촬영 / 재촬영 / 사진 업로드 버튼 -->
       <div class="btn-row">
         <button class="btn btn-primary" id="btnCaptureMaster" onclick="captureOrRetakeMaster()">📷 마스터 사진 촬영</button>
         <button class="btn btn-warn" onclick="document.getElementById('uploadMasterInput').click()">📁 갤러리 사진 업로드</button>
@@ -166,7 +186,6 @@
       </div>
     </div>
 
-    <!-- 포인트 크기 조절 및 안내 툴바 -->
     <div class="tool-bar">
       <span style="font-size:12px; color:#cbd5e1;" id="regGuideText">1) 촬영/업로드 후 화스너 위치를 터치해 지정</span>
       <div class="radius-ctrl">
@@ -178,7 +197,6 @@
       </div>
     </div>
 
-    <!-- 마스터 이미지 & 수동 포인트 지정 캔버스 -->
     <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
       <canvas id="regCanvas"></canvas>
     </div>
@@ -247,14 +265,20 @@
 
   let masterItems = [];
   let activeItem = null;
+  let activeMasterBgImg = null; // 카메라 미연결 시 검사 영역 위치를 보여주기 위한 마스터 기준 이미지
+
+  // 카메라 상태 관리
+  let currentFacing = 'environment';
+  let cameraReady = false;
+  let testStaticImage = null; // PC 등에서 정지 사진으로 판정 테스트할 때 사용
 
   // 마스터 등록/편집 상태 변수
-  let editingItemId = null;     // null이면 신규, 숫자가 있으면 기존 품목 수정
-  let masterSnapshot = null;    // Image 객체 또는 Canvas (촬영/업로드된 마스터 정지 화면)
-  let isLivePreview = true;     // true면 실시간 카메라 미리보기, false면 촬영/업로드된 사진 고정
-  let tempRois = [];            // [{ nx, ny, nr }]
-  let defaultRadius = 0.055;    // 기본 원 반경 비율
-  let regRenderBox = { x: 0, y: 0, w: 0, h: 0 }; // 캔버스 내 실제 이미지 출력 영역 (터치 좌표 보정용)
+  let editingItemId = null;
+  let masterSnapshot = null;
+  let isLivePreview = true;
+  let tempRois = [];
+  let defaultRadius = 0.055;
+  let regRenderBox = { x: 0, y: 0, w: 0, h: 0 };
 
   // 무터치 자동 판정 상태 머신
   let machineState = 'EMPTY';
@@ -270,31 +294,79 @@
     document.getElementById('filterDate').value = new Date().toISOString().slice(0, 10);
     loadSettings();
     await initDatabase();
-    await startRearCamera();
     await loadMasterItems();
+    await startCamera();
     requestAnimationFrame(mainLoop);
   };
 
-  async function startRearCamera() {
+  // ==========================================
+  // 카메라 연결 (후면 -> 기본 카메라 자동 폴백 + 오류 표시)
+  // ==========================================
+  async function startCamera() {
+    const fallbackEl = document.getElementById('camFallback');
+    const errMsgEl = document.getElementById('camErrMsg');
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false
-      }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }));
+      if (videoEl.srcObject) {
+        videoEl.srcObject.getTracks().forEach(t => t.stop());
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('현재 브라우저 환경에서 카메라 API가 차단되었습니다.');
+      }
+
+      let stream = null;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: currentFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+      } catch (e1) {
+        // 후면 카메라 지정 실패 시 기기의 기본 카메라(PC 웹캠 등)로 재시도
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
 
       videoEl.srcObject = stream;
       await videoEl.play();
+      cameraReady = true;
+      testStaticImage = null;
+      fallbackEl.classList.remove('show');
 
       if (isNativeCapacitor && window.Capacitor.Plugins.KeepAwake) {
         await window.Capacitor.Plugins.KeepAwake.keepAwake();
       }
     } catch (e) {
-      alert('후면 카메라 권한을 허용해 주세요: ' + e.message);
+      cameraReady = false;
+      errMsgEl.innerText = '카메라 연결 안됨: ' + (e.message || '권한 거부 또는 장치 없음');
+      fallbackEl.classList.add('show');
     }
   }
 
+  async function switchCamera() {
+    currentFacing = currentFacing === 'environment' ? 'user' : 'environment';
+    await startCamera();
+  }
+
+  // PC 등 카메라가 없을 때 사진 파일로 판정 시뮬레이션 테스트
+  function loadTestImageForInspect(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        testStaticImage = img;
+        document.getElementById('camFallback').classList.remove('show');
+        runFastenerInspection();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
   // ==========================================
-  // SQLite DB 초기화 및 CRUD (master_img 포함)
+  // SQLite DB 초기화 및 CRUD
   // ==========================================
   async function initDatabase() {
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
@@ -374,7 +446,6 @@
   // ==========================================
   function captureOrRetakeMaster() {
     if (!isLivePreview) {
-      // [다시 촬영] 버튼을 누른 경우 -> 실시간 카메라 라이브 모드로 복귀
       isLivePreview = true;
       masterSnapshot = null;
       document.getElementById('btnCaptureMaster').innerText = '📷 마스터 사진 촬영';
@@ -383,8 +454,9 @@
       return;
     }
 
-    // 현재 카메라 프레임 정지 사진으로 캡처
-    if (videoEl.readyState < 2) return alert('카메라가 아직 준비되지 않았습니다.');
+    if (!cameraReady || videoEl.readyState < 2) {
+      return alert('카메라가 연결되어 있지 않습니다. [갤러리 사진 업로드]를 이용하거나 상단 [카메라전환]을 눌러주세요.');
+    }
     const snapCanvas = document.createElement('canvas');
     snapCanvas.width = videoEl.videoWidth || 1280;
     snapCanvas.height = videoEl.videoHeight || 720;
@@ -404,7 +476,6 @@
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        // 용량 최적화를 위해 최대 폭 1024px로 리사이징 후 캔버스 저장
         const maxW = 1024;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const snapCanvas = document.createElement('canvas');
@@ -424,7 +495,6 @@
     event.target.value = '';
   }
 
-  // 등록 캔버스 그리기 (비율 유지 레터박스 계산 포함)
   function renderRegisterCanvas() {
     const regCanvas = document.getElementById('regCanvas');
     const box = document.getElementById('regCamBox');
@@ -438,13 +508,18 @@
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
 
-    let src = isLivePreview ? videoEl : masterSnapshot;
+    let src = isLivePreview ? (cameraReady ? videoEl : null) : masterSnapshot;
     let srcW = isLivePreview ? videoEl.videoWidth : (masterSnapshot ? masterSnapshot.width : 0);
     let srcH = isLivePreview ? videoEl.videoHeight : (masterSnapshot ? masterSnapshot.height : 0);
 
-    if (!src || srcW === 0 || srcH === 0) return;
+    if (!src || srcW === 0 || srcH === 0) {
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('카메라 대기중 또는 [갤러리 사진 업로드]를 누르세요', cw / 2, ch / 2);
+      return;
+    }
 
-    // object-fit: contain 과 동일하게 실제 이미지가 그려지는 정확한 사각형 영역 계산
     const scale = Math.min(cw / srcW, ch / srcH);
     const drawW = srcW * scale;
     const drawH = srcH * scale;
@@ -454,7 +529,6 @@
 
     ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
 
-    // 지정된 포인트 원 그리기
     tempRois.forEach((pt, idx) => {
       const px = offsetX + pt.nx * drawW;
       const py = offsetY + pt.ny * drawH;
@@ -466,13 +540,11 @@
       ctx.arc(px, py, pr, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 중심 십자선
       ctx.beginPath();
       ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py);
       ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6);
       ctx.stroke();
 
-      // 번호 라벨
       ctx.fillStyle = '#22c55e';
       ctx.font = 'bold 16px sans-serif';
       ctx.fillText(`#${idx + 1}`, px - 10, py - pr - 5);
@@ -481,7 +553,6 @@
     document.getElementById('pointCountBadge').innerText = tempRois.length;
   }
 
-  // 화면 터치 시 정확한 정규화 좌표 계산 후 포인트 추가 또는 삭제
   function handleRegCanvasTap(e) {
     if (isLivePreview) {
       alert('먼저 [마스터 사진 촬영] 또는 [갤러리 사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
@@ -491,7 +562,6 @@
     const tapX = e.clientX - rect.left;
     const tapY = e.clientY - rect.top;
 
-    // 실제 이미지 영역 밖(검은 여백) 터치 무시
     if (tapX < regRenderBox.x || tapX > regRenderBox.x + regRenderBox.w ||
         tapY < regRenderBox.y || tapY > regRenderBox.y + regRenderBox.h) {
       return;
@@ -500,7 +570,6 @@
     const nx = (tapX - regRenderBox.x) / regRenderBox.w;
     const ny = (tapY - regRenderBox.y) / regRenderBox.h;
 
-    // 기존 포인트 반경 내 터치 시 해당 포인트 삭제
     const hitIdx = tempRois.findIndex(pt => Math.hypot(pt.nx - nx, pt.ny - ny) <= pt.nr * 1.2);
     if (hitIdx >= 0) {
       tempRois.splice(hitIdx, 1);
@@ -513,7 +582,6 @@
     defaultRadius = Math.min(0.14, Math.max(0.025, defaultRadius + delta));
     const lbl = defaultRadius < 0.045 ? '소' : (defaultRadius > 0.075 ? '대' : '중');
     document.getElementById('lblRadius').innerText = lbl;
-    // 마지막 추가된 포인트가 있으면 크기도 즉시 반영
     if (tempRois.length > 0) {
       tempRois[tempRois.length - 1].nr = defaultRadius;
     }
@@ -537,7 +605,6 @@
     document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
   }
 
-  // 기존 등록 품목 불러와서 사진 및 위치 후수정
   function editMasterItem(itemId) {
     const item = masterItems.find(x => x.item_id === itemId);
     if (!item) return;
@@ -548,7 +615,6 @@
     document.getElementById('regMold').value = item.mold_name;
     document.getElementById('regPartNo').value = item.part_no;
 
-    // 색상 칩 복원
     const savedColors = item.colors.split(',');
     document.querySelectorAll('#colorChips .chip').forEach(chip => {
       chip.classList.toggle('selected', savedColors.includes(chip.dataset.color));
@@ -586,7 +652,6 @@
     if (colors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
     if (tempRois.length === 0) return alert('화면을 터치해 화스너 위치를 1개 이상 지정해 주세요.');
 
-    // 저장용 썸네일/기준 이미지 Base64 생성 (후수정 시 다시 불러오기 위함)
     let imgDataUrl = '';
     if (masterSnapshot) {
       const saveCanvas = document.createElement('canvas');
@@ -660,18 +725,24 @@
   async function selectActiveItem() {
     const id = Number(document.getElementById('activeItemSelect').value);
     activeItem = masterItems.find(x => x.item_id === id) || null;
+    activeMasterBgImg = null;
     if (activeItem) {
       activeItem.rois = JSON.parse(activeItem.roi_json);
       activeItem.colorList = activeItem.colors.split(',');
       document.getElementById('statExpected').innerText = activeItem.expected_count;
       machineState = 'EMPTY';
       lastJudgment = null;
+      if (activeItem.master_img) {
+        const img = new Image();
+        img.onload = () => { activeMasterBgImg = img; };
+        img.src = activeItem.master_img;
+      }
       await updateTodayStats();
     }
   }
 
   // ==========================================
-  // 색상 판정 & 실시간 검사 루프
+  // 색상 판정 & 실시간 검사 루프 (좌표계 100% 일치 보정)
   // ==========================================
   function rgbToHsv(r, g, b) {
     r /= 255; g /= 255; b /= 255;
@@ -697,31 +768,98 @@
     return null;
   }
 
+  function getActiveSource() {
+    if (testStaticImage) return { el: testStaticImage, w: testStaticImage.width, h: testStaticImage.height };
+    if (cameraReady && videoEl.readyState >= 2) return { el: videoEl, w: videoEl.videoWidth, h: videoEl.videoHeight };
+    return null;
+  }
+
   function captureFrameToProc(w = 320, h = 240) {
+    const src = getActiveSource();
+    if (!src) return null;
     procCanvas.width = w; procCanvas.height = h;
-    procCtx.drawImage(videoEl, 0, 0, w, h);
+    procCtx.drawImage(src.el, 0, 0, w, h);
     return procCtx.getImageData(0, 0, w, h);
   }
 
   function mainLoop() {
     if (document.getElementById('tab-register').classList.contains('active')) {
       renderRegisterCanvas();
-    } else if (videoEl.readyState >= 2 && document.getElementById('tab-inspect').classList.contains('active')) {
-      overlayCanvas.width = videoEl.videoWidth;
-      overlayCanvas.height = videoEl.videoHeight;
-      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
-
-      if (activeItem) {
+    } else if (document.getElementById('tab-inspect').classList.contains('active')) {
+      drawInspectionScreen();
+      if (activeItem && cameraReady && !testStaticImage) {
         processAutoTrigger();
-        drawInspectionOverlay();
       }
     }
     requestAnimationFrame(mainLoop);
   }
 
+  // 검사 화면 렌더링 (실시간 영상 + 반투명 마스터 가이드 + 검사 포인트 원 정확한 비율 매칭)
+  function drawInspectionScreen() {
+    const box = document.getElementById('camBox');
+    const cw = box.clientWidth;
+    const ch = box.clientHeight;
+    if (cw === 0 || ch === 0) return;
+
+    overlayCanvas.width = cw;
+    overlayCanvas.height = ch;
+    overlayCtx.clearRect(0, 0, cw, ch);
+
+    const src = getActiveSource();
+    let drawW = cw, drawH = ch, offsetX = 0, offsetY = 0;
+
+    if (src && src.w > 0 && src.h > 0) {
+      const scale = Math.min(cw / src.w, ch / src.h);
+      drawW = src.w * scale;
+      drawH = src.h * scale;
+      offsetX = (cw - drawW) / 2;
+      offsetY = (ch - drawH) / 2;
+
+      if (testStaticImage) {
+        overlayCtx.drawImage(testStaticImage, offsetX, offsetY, drawW, drawH);
+      }
+    }
+
+    // 실시간 카메라 위에 등록했던 마스터 사진을 25% 반투명 고스트 가이드로 겹쳐서 제품 위치 정렬을 쉽게 도움
+    if (activeMasterBgImg && cameraReady && !testStaticImage) {
+      overlayCtx.save();
+      overlayCtx.globalAlpha = 0.25;
+      overlayCtx.drawImage(activeMasterBgImg, offsetX, offsetY, drawW, drawH);
+      overlayCtx.restore();
+    }
+
+    if (!activeItem) return;
+
+    // 등록 화면과 100% 동일한 좌표 비율로 검사 포인트 원 표시
+    activeItem.rois.forEach((roi, idx) => {
+      const px = offsetX + roi.nx * drawW;
+      const py = offsetY + roi.ny * drawH;
+      const pr = roi.nr * drawW;
+
+      let color = '#38bdf8';
+      if (lastJudgment) color = lastJudgment.pointStatus[idx] ? '#22c55e' : '#ef4444';
+
+      overlayCtx.strokeStyle = color;
+      overlayCtx.lineWidth = lastJudgment && !lastJudgment.pointStatus[idx] ? 5 : 3;
+      overlayCtx.beginPath();
+      overlayCtx.arc(px, py, pr, 0, Math.PI * 2);
+      overlayCtx.stroke();
+
+      // 중심점 표시
+      overlayCtx.fillStyle = color;
+      overlayCtx.beginPath();
+      overlayCtx.arc(px, py, 3, 0, Math.PI * 2);
+      overlayCtx.fill();
+
+      overlayCtx.font = 'bold 16px sans-serif';
+      overlayCtx.fillText(`#${idx + 1}`, px - 10, py - pr - 5);
+    });
+  }
+
   function processAutoTrigger() {
     const w = 160, h = 120;
     const frame = captureFrameToProc(w, h);
+    if (!frame) return;
     const gray = new Uint8Array(w * h);
     let darkObjectPixels = 0;
 
@@ -784,6 +922,7 @@
 
   function manualInspect() {
     if (!activeItem) return alert('품목을 먼저 선택하세요.');
+    if (!getActiveSource()) return alert('카메라가 연결되지 않았습니다. [테스트 사진으로 판정] 또는 카메라 연결을 확인하세요.');
     runFastenerInspection();
     machineState = 'JUDGED';
   }
@@ -791,6 +930,7 @@
   async function runFastenerInspection() {
     const w = 320, h = 240;
     const frame = captureFrameToProc(w, h);
+    if (!frame) return;
     const data = frame.data;
     const missing = [];
     const pointStatus = [];
@@ -812,7 +952,6 @@
         }
       }
 
-      // 지정된 원 내부 픽셀 중 설정된 민감도(%) 이상이 목표 색상이면 OK
       const fillRatio = totalInCircle > 0 ? (matched / totalInCircle) * 100 : 0;
       const isOk = fillRatio >= config.sensitivity;
       pointStatus.push(isOk);
@@ -844,23 +983,6 @@
       [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, activeItem.expected_count, missing.join(',')]
     );
     await updateTodayStats();
-  }
-
-  function drawInspectionOverlay() {
-    const W = overlayCanvas.width, H = overlayCanvas.height;
-    activeItem.rois.forEach((roi, idx) => {
-      const px = roi.nx * W, py = roi.ny * H, pr = roi.nr * W;
-      let color = '#38bdf8';
-      if (lastJudgment) color = lastJudgment.pointStatus[idx] ? '#22c55e' : '#ef4444';
-
-      overlayCtx.strokeStyle = color;
-      overlayCtx.lineWidth = lastJudgment && !lastJudgment.pointStatus[idx] ? 6 : 3;
-      overlayCtx.beginPath(); overlayCtx.arc(px, py, pr, 0, Math.PI * 2); overlayCtx.stroke();
-
-      overlayCtx.fillStyle = color;
-      overlayCtx.font = 'bold 20px sans-serif';
-      overlayCtx.fillText(`#${idx + 1}`, px - 12, py - pr - 6);
-    });
   }
 
   function playBeep(isOk) {
@@ -971,6 +1093,7 @@
     document.getElementById('tab-' + tabName).classList.add('active');
     btnEl.classList.add('active');
     if (tabName === 'logs') loadLogs();
+    if (tabName === 'inspect' && !cameraReady && !testStaticImage) startCamera();
   }
 
   function toggleChip(el) { el.classList.toggle('selected'); }
