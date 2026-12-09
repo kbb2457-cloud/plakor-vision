@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 범용 누락방지 비전검사기</title>
+  <title>PLAKOR 범용 누락방지 비전검사기 v2</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -12,7 +12,6 @@
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; }
     body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     
-    /* 상단 헤더 */
     header {
       background: #020617; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
       border-bottom: 1px solid #334155;
@@ -20,24 +19,23 @@
     .brand { font-weight: 800; font-size: 16px; color: #38bdf8; letter-spacing: 0.5px; }
     .db-badge { font-size: 11px; background: #1e293b; padding: 3px 8px; border-radius: 12px; color: #4ade80; border: 1px solid #334155; }
 
-    /* 메인 컨텐츠 영역 */
     main { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; }
-    .tab-page { display: none; flex-direction: column; height: 100%; gap: 10px; }
+    .tab-page { display: none; flex-direction: column; height: 100%; gap: 8px; }
     .tab-page.active { display: flex; }
 
     /* 카메라 & 캔버스 뷰 */
     .cam-wrapper {
       position: relative; width: 100%; flex: 1; background: #000; border-radius: 12px; overflow: hidden;
-      border: 4px solid #334155; transition: border-color 0.2s; min-height: 240px;
+      border: 3px solid #334155; transition: border-color 0.2s; min-height: 220px; touch-action: none;
     }
     .cam-wrapper.state-ok { border-color: var(--ok); box-shadow: 0 0 20px rgba(22,163,74,0.6); }
     .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 25px rgba(220,38,38,0.8); }
     .cam-wrapper.state-busy { border-color: var(--warn); }
-    video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+    video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+    #video, #overlayCanvas { object-fit: cover; }
 
-    /* 상태 배너 */
     .status-banner {
-      padding: 14px; border-radius: 10px; text-align: center; font-size: 20px; font-weight: 800;
+      padding: 13px; border-radius: 10px; text-align: center; font-size: 19px; font-weight: 800;
       background: var(--card); border: 1px solid #334155;
     }
     .status-banner.ok { background: var(--ok); color: #fff; }
@@ -45,21 +43,19 @@
     .status-banner.busy { background: #854d0e; color: #fef08a; }
     @keyframes blink { from { opacity: 1; } to { opacity: 0.7; } }
 
-    /* 통계 바 */
     .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .stat-box { background: var(--card); padding: 8px 4px; border-radius: 8px; text-align: center; }
+    .stat-box { background: var(--card); padding: 7px 4px; border-radius: 8px; text-align: center; }
     .stat-box .lbl { font-size: 11px; color: var(--muted); }
-    .stat-box .val { font-size: 17px; font-weight: 800; margin-top: 2px; }
+    .stat-box .val { font-size: 16px; font-weight: 800; margin-top: 2px; }
 
-    /* 폼 & 버튼 */
-    .card { background: var(--card); padding: 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .card { background: var(--card); padding: 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 7px; }
     label { font-size: 12px; color: var(--muted); font-weight: bold; }
     input, select {
-      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569;
-      background: #0f172a; color: #fff; font-size: 15px;
+      width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #475569;
+      background: #0f172a; color: #fff; font-size: 14px;
     }
     .btn {
-      padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700;
+      padding: 10px 8px; border: none; border-radius: 8px; font-size: 13px; font-weight: 700;
       cursor: pointer; color: #fff; background: var(--primary); text-align: center;
     }
     .btn:active { opacity: 0.8; }
@@ -67,18 +63,24 @@
     .btn-ng { background: var(--ng); }
     .btn-warn { background: #d97706; }
     .btn-gray { background: #475569; }
-    .btn-row { display: flex; gap: 8px; }
+    .btn-row { display: flex; gap: 6px; }
     .btn-row > * { flex: 1; }
 
-    /* 색상 체크박스 칩 */
     .color-chips { display: flex; gap: 6px; flex-wrap: wrap; }
     .chip {
-      padding: 6px 12px; border-radius: 20px; border: 1px solid #475569; font-size: 13px;
+      padding: 5px 10px; border-radius: 20px; border: 1px solid #475569; font-size: 12px;
       cursor: pointer; user-select: none; background: #0f172a;
     }
     .chip.selected { border-color: #38bdf8; background: #1e3a8a; font-weight: bold; }
 
-    /* 이력 테이블 */
+    /* 포인트 편집 도구 바 */
+    .tool-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      background: #020617; padding: 6px 10px; border-radius: 8px; border: 1px solid #334155;
+    }
+    .radius-ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+    .radius-ctrl button { width: 28px; height: 28px; border-radius: 6px; border: none; background: #334155; color: #fff; font-weight: bold; font-size: 16px; }
+
     .log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .log-item {
       background: var(--card); padding: 10px; border-radius: 8px; display: flex;
@@ -86,10 +88,9 @@
     }
     .log-item.ng { border-left-color: var(--ng); }
 
-    /* 하단 4개 네비게이션 탭 */
     nav {
       display: grid; grid-template-columns: repeat(4, 1fr); background: #020617;
-      border-top: 1px solid #334155; height: 60px;
+      border-top: 1px solid #334155; height: 58px;
     }
     nav button {
       background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
@@ -101,7 +102,7 @@
 <body>
 
 <header>
-  <div class="brand">PLAKOR VISION</div>
+  <div class="brand">PLAKOR VISION v2</div>
   <div class="db-badge" id="dbStatus">DB 연결 준비중...</div>
 </header>
 
@@ -110,7 +111,7 @@
   <section id="tab-inspect" class="tab-page active">
     <div style="display:flex; gap:6px;">
       <select id="activeItemSelect" onchange="selectActiveItem()"></select>
-      <button class="btn btn-gray" style="width:85px; padding:8px; font-size:13px;" onclick="manualInspect()">수동판정</button>
+      <button class="btn btn-gray" style="width:82px; font-size:13px;" onclick="manualInspect()">수동판정</button>
     </div>
 
     <div class="stat-row">
@@ -128,9 +129,14 @@
     <div class="status-banner" id="statusBanner">품목을 선택하고 지그에 제품을 올리세요</div>
   </section>
 
-  <!-- 2. [품목(마스터) 등록] 탭 -->
+  <!-- 2. [품목(마스터) 등록 / 수정] 탭 -->
   <section id="tab-register" class="tab-page">
     <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <span style="font-size:13px; font-weight:800; color:#38bdf8;" id="regModeBadge">신규 마스터 등록 모드</span>
+        <button class="btn btn-gray" style="padding:4px 10px; font-size:11px;" onclick="resetRegisterForm()">+ 신규 초기화</button>
+      </div>
+
       <div class="btn-row">
         <div>
           <label>금형 / 차종명</label>
@@ -142,28 +148,44 @@
         </div>
       </div>
 
-      <label>검출할 화스너/부품 색상 선택 (복수 가능)</label>
-      <div class="color-chips" id="colorChips">
-        <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노란색</div>
-        <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파란색</div>
-        <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨간색</div>
-        <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
+      <div>
+        <label>검출할 화스너 색상 (지정 위치 내에서 해당 색상 픽셀 검사)</label>
+        <div class="color-chips" id="colorChips" style="margin-top:4px;">
+          <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노란색</div>
+          <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파란색</div>
+          <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨간색</div>
+          <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
+        </div>
       </div>
 
+      <!-- 촬영 / 재촬영 / 사진 업로드 버튼 -->
       <div class="btn-row">
-        <button class="btn btn-gray" onclick="captureEmptyJig()">1. 빈 지그 촬영</button>
-        <button class="btn btn-warn" onclick="captureMasterAndExtract()">2. 마스터 자동추출</button>
-      </div>
-      <div id="extractResultText" style="font-size:13px; color:#38bdf8; font-weight:bold;">
-        * 정상 완제품을 올린 뒤 [2. 마스터 자동추출]을 누르세요. (화면 터치로 포인트 추가/삭제 가능)
+        <button class="btn btn-primary" id="btnCaptureMaster" onclick="captureOrRetakeMaster()">📷 마스터 사진 촬영</button>
+        <button class="btn btn-warn" onclick="document.getElementById('uploadMasterInput').click()">📁 갤러리 사진 업로드</button>
+        <input type="file" id="uploadMasterInput" accept="image/*" style="display:none;" onchange="handleImageUpload(event)" />
       </div>
     </div>
 
-    <div class="cam-wrapper" id="regCamBox" onclick="manualTogglePoint(event)">
+    <!-- 포인트 크기 조절 및 안내 툴바 -->
+    <div class="tool-bar">
+      <span style="font-size:12px; color:#cbd5e1;" id="regGuideText">1) 촬영/업로드 후 화스너 위치를 터치해 지정</span>
+      <div class="radius-ctrl">
+        <span>원 크기</span>
+        <button onclick="changeDefaultRadius(-0.01)">-</button>
+        <span id="lblRadius" style="min-width:26px; text-align:center;">중</span>
+        <button onclick="changeDefaultRadius(0.01)">+</button>
+        <button style="width:auto; padding:0 8px; background:#7f1d1d; font-size:11px;" onclick="clearAllPoints()">전체삭제</button>
+      </div>
+    </div>
+
+    <!-- 마스터 이미지 & 수동 포인트 지정 캔버스 -->
+    <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
       <canvas id="regCanvas"></canvas>
     </div>
 
-    <button class="btn btn-ok" onclick="saveMasterItem()">✔ 마스터 품목 DB 저장</button>
+    <button class="btn btn-ok" style="font-size:15px; padding:12px;" onclick="saveMasterItem()">
+      ✔ 지정된 위치로 마스터 저장 (<span id="pointCountBadge">0</span>개 포인트)
+    </button>
   </section>
 
   <!-- 3. [기록 확인 / 추출] 탭 -->
@@ -186,26 +208,22 @@
     <div class="log-list" id="logList"></div>
   </section>
 
-  <!-- 4. [환경 설정] 탭 -->
+  <!-- 4. [환경 설정 / 품목 관리] 탭 -->
   <section id="tab-settings" class="tab-page">
     <div class="card">
       <label>무터치 자동 촬영 지연시간 (초): <span id="lblDelay">0.5</span>초</label>
       <input type="range" id="cfgDelay" min="0.2" max="2.0" step="0.1" value="0.5"
              oninput="document.getElementById('lblDelay').innerText=this.value" />
 
-      <label>화스너 판정 민감도 (마스터 면적 대비 %): <span id="lblSens">65</span>%</label>
-      <input type="range" id="cfgSens" min="30" max="95" step="5" value="65"
+      <label>화스너 판정 민감도 (지정 원 내부 색상 채움 비율 %): <span id="lblSens">35</span>%</label>
+      <input type="range" id="cfgSens" min="15" max="85" step="5" value="35"
              oninput="document.getElementById('lblSens').innerText=this.value" />
-
-      <label>부자재 최소 크기 필터 (노이즈 제거 픽셀): <span id="lblMinBlob">120</span>px</label>
-      <input type="range" id="cfgMinBlob" min="40" max="500" step="20" value="120"
-             oninput="document.getElementById('lblMinBlob').innerText=this.value" />
 
       <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
     </div>
 
-    <div class="card">
-      <label>등록된 마스터 품목 관리</label>
+    <div class="card" style="flex:1; overflow-y:auto;">
+      <label>등록된 마스터 품목 목록 (수정 버튼으로 사진 교체 및 위치 재지정 가능)</label>
       <div id="masterManageList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
   </section>
@@ -213,9 +231,9 @@
 
 <nav>
   <button class="active" onclick="switchTab('inspect', this)">📷<br>검사 실행</button>
-  <button onclick="switchTab('register', this)">➕<br>품목 등록</button>
+  <button onclick="switchTab('register', this)">🎯<br>품목 등록</button>
   <button onclick="switchTab('logs', this)">📋<br>기록 확인</button>
-  <button onclick="switchTab('settings', this)">⚙️<br>환경 설정</button>
+  <button onclick="switchTab('settings', this)">⚙️<br>품목/설정</button>
 </nav>
 
 <canvas id="procCanvas" style="display:none;"></canvas>
@@ -229,15 +247,22 @@
 
   let masterItems = [];
   let activeItem = null;
-  let tempRois = [];
-  let emptyFrameData = null;
 
+  // 마스터 등록/편집 상태 변수
+  let editingItemId = null;     // null이면 신규, 숫자가 있으면 기존 품목 수정
+  let masterSnapshot = null;    // Image 객체 또는 Canvas (촬영/업로드된 마스터 정지 화면)
+  let isLivePreview = true;     // true면 실시간 카메라 미리보기, false면 촬영/업로드된 사진 고정
+  let tempRois = [];            // [{ nx, ny, nr }]
+  let defaultRadius = 0.055;    // 기본 원 반경 비율
+  let regRenderBox = { x: 0, y: 0, w: 0, h: 0 }; // 캔버스 내 실제 이미지 출력 영역 (터치 좌표 보정용)
+
+  // 무터치 자동 판정 상태 머신
   let machineState = 'EMPTY';
   let prevFrameGray = null;
   let stillStartTime = 0;
   let lastJudgment = null;
 
-  let config = { delay: 0.5, sensitivity: 65, minBlob: 120 };
+  let config = { delay: 0.5, sensitivity: 35 };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
@@ -247,7 +272,7 @@
     await initDatabase();
     await startRearCamera();
     await loadMasterItems();
-    requestAnimationFrame(visionLoop);
+    requestAnimationFrame(mainLoop);
   };
 
   async function startRearCamera() {
@@ -268,19 +293,22 @@
     }
   }
 
+  // ==========================================
+  // SQLite DB 초기화 및 CRUD (master_img 포함)
+  // ==========================================
   async function initDatabase() {
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check' });
+        await sqlite.createConnection({ database: 'fastener_check_v2', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v2' });
         await sqlite.execute({
-          database: 'fastener_check',
+          database: 'fastener_check_v2',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
               mold_name TEXT, part_no TEXT, colors TEXT,
-              expected_count INTEGER, roi_json TEXT, created_at TEXT
+              expected_count INTEGER, roi_json TEXT, master_img TEXT, created_at TEXT
             );
             CREATE TABLE IF NOT EXISTS inspection_logs (
               log_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -296,186 +324,302 @@
         console.error('Native SQLite Error:', err);
       }
     }
-    document.getElementById('dbStatus').innerText = '테스트 모드(로컬저장)';
+    document.getElementById('dbStatus').innerText = '로컬 저장 모드';
   }
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v2', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
       list.push({
         item_id: Date.now(), mold_name: params[0], part_no: params[1],
-        colors: params[2], expected_count: params[3], roi_json: params[4], created_at: params[5]
+        colors: params[2], expected_count: params[3], roi_json: params[4], master_img: params[5], created_at: params[6]
       });
-      localStorage.setItem('plakor_masters', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
+    } else if (sql.startsWith('UPDATE master_items')) {
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
+      const idx = list.findIndex(x => x.item_id === params[6]);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], mold_name: params[0], part_no: params[1], colors: params[2], expected_count: params[3], roi_json: params[4], master_img: params[5] };
+        localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
+      }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v2') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
         result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6]
       });
-      localStorage.setItem('plakor_logs', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v2', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v2', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v2') || '[]');
     return [];
   }
 
-  function rgbToHsv(r, g, b) {
-    r /= 255; g /= 255; b /= 255;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
-    let h = 0, s = max === 0 ? 0 : d / max, v = max;
-    if (max !== min) {
-      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-      h /= 6;
-    }
-    return [h * 360, s * 100, v * 100];
-  }
-
-  function matchTargetColor(r, g, b, targetColors) {
-    const [h, s, v] = rgbToHsv(r, g, b);
-    for (const c of targetColors) {
-      if (c === 'yellow' && h >= 35 && h <= 70 && s >= 45 && v >= 45) return 'yellow';
-      if (c === 'blue' && h >= 195 && h <= 245 && s >= 45 && v >= 35) return 'blue';
-      if (c === 'red' && (h <= 15 || h >= 340) && s >= 50 && v >= 40) return 'red';
-      if (c === 'white' && s <= 18 && v >= 82) return 'white';
-    }
-    return null;
-  }
-
-  function captureFrameToProc(w = 320, h = 240) {
-    procCanvas.width = w; procCanvas.height = h;
-    procCtx.drawImage(videoEl, 0, 0, w, h);
-    return procCtx.getImageData(0, 0, w, h);
-  }
-
-  function captureEmptyJig() {
-    emptyFrameData = captureFrameToProc(320, 240);
-    alert('빈 지그 기준 배경이 저장되었습니다. 이제 정상 완제품을 올려주세요.');
-  }
-
-  function captureMasterAndExtract() {
-    const w = 320, h = 240;
-    const img = captureFrameToProc(w, h);
-    const data = img.data;
-    const selectedColors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color);
-    if (selectedColors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
-
-    const mask = new Uint8Array(w * h);
-    for (let i = 0; i < w * h; i++) {
-      const idx = i * 4;
-      if (emptyFrameData) {
-        const diff = Math.abs(data[idx] - emptyFrameData.data[idx]) +
-                     Math.abs(data[idx+1] - emptyFrameData.data[idx+1]) +
-                     Math.abs(data[idx+2] - emptyFrameData.data[idx+2]);
-        if (diff < 45) continue;
-      }
-      if (matchTargetColor(data[idx], data[idx+1], data[idx+2], selectedColors)) mask[i] = 1;
+  // ==========================================
+  // 마스터 등록: 촬영 / 재촬영 / 갤러리 업로드 / 터치 위치 지정
+  // ==========================================
+  function captureOrRetakeMaster() {
+    if (!isLivePreview) {
+      // [다시 촬영] 버튼을 누른 경우 -> 실시간 카메라 라이브 모드로 복귀
+      isLivePreview = true;
+      masterSnapshot = null;
+      document.getElementById('btnCaptureMaster').innerText = '📷 마스터 사진 촬영';
+      document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
+      document.getElementById('regGuideText').innerText = '카메라로 제품을 맞춘 뒤 [마스터 사진 촬영]을 누르세요.';
+      return;
     }
 
-    const visited = new Uint8Array(w * h);
-    const blobs = [];
-    for (let y = 2; y < h - 2; y++) {
-      for (let x = 2; x < w - 2; x++) {
-        const start = y * w + x;
-        if (mask[start] === 1 && !visited[start]) {
-          let queue = [start];
-          visited[start] = 1;
-          let sumX = 0, sumY = 0, count = 0;
-          while (queue.length > 0) {
-            const curr = queue.pop();
-            const cx = curr % w, cy = (curr / w) | 0;
-            sumX += cx; sumY += cy; count++;
-            const neighbors = [curr - 1, curr + 1, curr - w, curr + w];
-            for (const nb of neighbors) {
-              if (nb >= 0 && nb < w * h && mask[nb] === 1 && !visited[nb]) {
-                visited[nb] = 1;
-                queue.push(nb);
-              }
-            }
-          }
-          if (count >= config.minBlob / 4) {
-            blobs.push({
-              nx: (sumX / count) / w,
-              ny: (sumY / count) / h,
-              nr: Math.max(0.045, Math.sqrt(count / Math.PI) / w * 1.8),
-              basePixels: count
-            });
-          }
-        }
-      }
-    }
+    // 현재 카메라 프레임 정지 사진으로 캡처
+    if (videoEl.readyState < 2) return alert('카메라가 아직 준비되지 않았습니다.');
+    const snapCanvas = document.createElement('canvas');
+    snapCanvas.width = videoEl.videoWidth || 1280;
+    snapCanvas.height = videoEl.videoHeight || 720;
+    snapCanvas.getContext('2d').drawImage(videoEl, 0, 0, snapCanvas.width, snapCanvas.height);
 
-    blobs.sort((a, b) => (Math.abs(a.ny - b.ny) < 0.08 ? a.nx - b.nx : a.ny - b.ny));
-    tempRois = blobs;
-    drawRegisterPreview();
-    document.getElementById('extractResultText').innerText =
-      `총 ${tempRois.length}개 포인트 자동 검출됨! (잘못된 위치는 화면 터치로 삭제/추가 가능)`;
+    masterSnapshot = snapCanvas;
+    isLivePreview = false;
+    document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
+    document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
+    document.getElementById('regGuideText').innerText = '화스너 위치를 터치해 지정하세요 (기존 원 터치 시 삭제)';
   }
 
-  function drawRegisterPreview() {
+  function handleImageUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        // 용량 최적화를 위해 최대 폭 1024px로 리사이징 후 캔버스 저장
+        const maxW = 1024;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const snapCanvas = document.createElement('canvas');
+        snapCanvas.width = Math.round(img.width * scale);
+        snapCanvas.height = Math.round(img.height * scale);
+        snapCanvas.getContext('2d').drawImage(img, 0, 0, snapCanvas.width, snapCanvas.height);
+
+        masterSnapshot = snapCanvas;
+        isLivePreview = false;
+        document.getElementById('btnCaptureMaster').innerText = '🔄 카메라로 다시 촬영';
+        document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
+        document.getElementById('regGuideText').innerText = '업로드 완료! 화스너 위치를 터치해 지정/수정하세요.';
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  // 등록 캔버스 그리기 (비율 유지 레터박스 계산 포함)
+  function renderRegisterCanvas() {
     const regCanvas = document.getElementById('regCanvas');
-    regCanvas.width = videoEl.videoWidth || 640;
-    regCanvas.height = videoEl.videoHeight || 480;
-    const ctx = regCanvas.getContext('2d');
-    ctx.drawImage(videoEl, 0, 0, regCanvas.width, regCanvas.height);
+    const box = document.getElementById('regCamBox');
+    const cw = box.clientWidth;
+    const ch = box.clientHeight;
+    if (cw === 0 || ch === 0) return;
 
+    regCanvas.width = cw;
+    regCanvas.height = ch;
+    const ctx = regCanvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, cw, ch);
+
+    let src = isLivePreview ? videoEl : masterSnapshot;
+    let srcW = isLivePreview ? videoEl.videoWidth : (masterSnapshot ? masterSnapshot.width : 0);
+    let srcH = isLivePreview ? videoEl.videoHeight : (masterSnapshot ? masterSnapshot.height : 0);
+
+    if (!src || srcW === 0 || srcH === 0) return;
+
+    // object-fit: contain 과 동일하게 실제 이미지가 그려지는 정확한 사각형 영역 계산
+    const scale = Math.min(cw / srcW, ch / srcH);
+    const drawW = srcW * scale;
+    const drawH = srcH * scale;
+    const offsetX = (cw - drawW) / 2;
+    const offsetY = (ch - drawH) / 2;
+    regRenderBox = { x: offsetX, y: offsetY, w: drawW, h: drawH };
+
+    ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
+
+    // 지정된 포인트 원 그리기
     tempRois.forEach((pt, idx) => {
-      const px = pt.nx * regCanvas.width;
-      const py = pt.ny * regCanvas.height;
-      const pr = pt.nr * regCanvas.width;
-      ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#22c55e'; ctx.font = 'bold 20px sans-serif';
-      ctx.fillText(`#${idx + 1}`, px - 12, py - pr - 6);
+      const px = offsetX + pt.nx * drawW;
+      const py = offsetY + pt.ny * drawH;
+      const pr = pt.nr * drawW;
+
+      ctx.strokeStyle = '#22c55e';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(px, py, pr, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 중심 십자선
+      ctx.beginPath();
+      ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py);
+      ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6);
+      ctx.stroke();
+
+      // 번호 라벨
+      ctx.fillStyle = '#22c55e';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillText(`#${idx + 1}`, px - 10, py - pr - 5);
     });
+
+    document.getElementById('pointCountBadge').innerText = tempRois.length;
   }
 
-  function manualTogglePoint(e) {
+  // 화면 터치 시 정확한 정규화 좌표 계산 후 포인트 추가 또는 삭제
+  function handleRegCanvasTap(e) {
+    if (isLivePreview) {
+      alert('먼저 [마스터 사진 촬영] 또는 [갤러리 사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
+      return;
+    }
     const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width;
-    const ny = (e.clientY - rect.top) / rect.height;
+    const tapX = e.clientX - rect.left;
+    const tapY = e.clientY - rect.top;
 
-    const hitIdx = tempRois.findIndex(pt => Math.hypot(pt.nx - nx, pt.ny - ny) < pt.nr * 1.3);
+    // 실제 이미지 영역 밖(검은 여백) 터치 무시
+    if (tapX < regRenderBox.x || tapX > regRenderBox.x + regRenderBox.w ||
+        tapY < regRenderBox.y || tapY > regRenderBox.y + regRenderBox.h) {
+      return;
+    }
+
+    const nx = (tapX - regRenderBox.x) / regRenderBox.w;
+    const ny = (tapY - regRenderBox.y) / regRenderBox.h;
+
+    // 기존 포인트 반경 내 터치 시 해당 포인트 삭제
+    const hitIdx = tempRois.findIndex(pt => Math.hypot(pt.nx - nx, pt.ny - ny) <= pt.nr * 1.2);
     if (hitIdx >= 0) {
       tempRois.splice(hitIdx, 1);
     } else {
-      tempRois.push({ nx, ny, nr: 0.055, basePixels: 40 });
+      tempRois.push({ nx, ny, nr: defaultRadius });
     }
-    drawRegisterPreview();
-    document.getElementById('extractResultText').innerText = `수정 완료: 현재 총 ${tempRois.length}개 포인트 지정됨`;
+  }
+
+  function changeDefaultRadius(delta) {
+    defaultRadius = Math.min(0.14, Math.max(0.025, defaultRadius + delta));
+    const lbl = defaultRadius < 0.045 ? '소' : (defaultRadius > 0.075 ? '대' : '중');
+    document.getElementById('lblRadius').innerText = lbl;
+    // 마지막 추가된 포인트가 있으면 크기도 즉시 반영
+    if (tempRois.length > 0) {
+      tempRois[tempRois.length - 1].nr = defaultRadius;
+    }
+  }
+
+  function clearAllPoints() {
+    if (tempRois.length === 0) return;
+    if (confirm('지정된 포인트를 모두 삭제하시겠습니까?')) tempRois = [];
+  }
+
+  function resetRegisterForm() {
+    editingItemId = null;
+    document.getElementById('regModeBadge').innerText = '신규 마스터 등록 모드';
+    document.getElementById('regModeBadge').style.color = '#38bdf8';
+    document.getElementById('regMold').value = '';
+    document.getElementById('regPartNo').value = '';
+    tempRois = [];
+    isLivePreview = true;
+    masterSnapshot = null;
+    document.getElementById('btnCaptureMaster').innerText = '📷 마스터 사진 촬영';
+    document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
+  }
+
+  // 기존 등록 품목 불러와서 사진 및 위치 후수정
+  function editMasterItem(itemId) {
+    const item = masterItems.find(x => x.item_id === itemId);
+    if (!item) return;
+
+    editingItemId = item.item_id;
+    document.getElementById('regModeBadge').innerText = `수정 모드: ${item.mold_name}`;
+    document.getElementById('regModeBadge').style.color = '#facc15';
+    document.getElementById('regMold').value = item.mold_name;
+    document.getElementById('regPartNo').value = item.part_no;
+
+    // 색상 칩 복원
+    const savedColors = item.colors.split(',');
+    document.querySelectorAll('#colorChips .chip').forEach(chip => {
+      chip.classList.toggle('selected', savedColors.includes(chip.dataset.color));
+    });
+
+    tempRois = JSON.parse(item.roi_json || '[]');
+
+    if (item.master_img) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = img.width; c.height = img.height;
+        c.getContext('2d').drawImage(img, 0, 0);
+        masterSnapshot = c;
+        isLivePreview = false;
+        document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
+        document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
+        document.getElementById('regGuideText').innerText = '기존 사진 로드됨: 위치 터치 수정 또는 새 사진 업로드 가능';
+      };
+      img.src = item.master_img;
+    } else {
+      isLivePreview = true;
+      masterSnapshot = null;
+    }
+
+    switchTab('register', document.querySelectorAll('nav button')[1]);
   }
 
   async function saveMasterItem() {
     const mold = document.getElementById('regMold').value.trim();
     const partNo = document.getElementById('regPartNo').value.trim();
     const colors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color).join(',');
-    if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
-    if (tempRois.length === 0) return alert('최소 1개 이상의 검출 포인트가 필요합니다.');
 
-    await dbRun(
-      `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, created_at) VALUES (?,?,?,?,?,?)`,
-      [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), new Date().toISOString()]
-    );
-    alert(`[${mold} / ${partNo}] 마스터 등록 완료 (${tempRois.length}개 포인트)`);
-    tempRois = [];
+    if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
+    if (colors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
+    if (tempRois.length === 0) return alert('화면을 터치해 화스너 위치를 1개 이상 지정해 주세요.');
+
+    // 저장용 썸네일/기준 이미지 Base64 생성 (후수정 시 다시 불러오기 위함)
+    let imgDataUrl = '';
+    if (masterSnapshot) {
+      const saveCanvas = document.createElement('canvas');
+      const targetW = 640;
+      const scale = targetW / masterSnapshot.width;
+      saveCanvas.width = targetW;
+      saveCanvas.height = Math.round(masterSnapshot.height * scale);
+      saveCanvas.getContext('2d').drawImage(masterSnapshot, 0, 0, saveCanvas.width, saveCanvas.height);
+      imgDataUrl = saveCanvas.toDataURL('image/jpeg', 0.75);
+    }
+
+    if (editingItemId) {
+      await dbRun(
+        `UPDATE master_items SET mold_name=?, part_no=?, colors=?, expected_count=?, roi_json=?, master_img=? WHERE item_id=?`,
+        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, editingItemId]
+      );
+      alert(`[${mold} / ${partNo}] 마스터 수정 완료 (${tempRois.length}개 위치)`);
+    } else {
+      await dbRun(
+        `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, master_img, created_at) VALUES (?,?,?,?,?,?,?)`,
+        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, new Date().toISOString()]
+      );
+      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료 (${tempRois.length}개 위치)`);
+    }
+
+    const savedId = editingItemId;
+    resetRegisterForm();
     await loadMasterItems();
-    switchTab('inspect', document.querySelector('nav button'));
+    if (savedId) {
+      document.getElementById('activeItemSelect').value = savedId;
+      await selectActiveItem();
+    }
+    switchTab('inspect', document.querySelectorAll('nav button')[0]);
   }
 
   async function loadMasterItems() {
@@ -491,9 +635,16 @@
       sel.appendChild(opt);
 
       const row = document.createElement('div');
-      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:8px; border-radius:6px;';
-      row.innerHTML = `<span>${item.mold_name} (${item.part_no}) - ${item.expected_count}P</span>
-        <button class="btn btn-ng" style="padding:4px 10px; font-size:12px;" onclick="deleteMaster(${item.item_id})">삭제</button>`;
+      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:8px 10px; border-radius:8px; border:1px solid #334155;';
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:bold; font-size:14px;">${item.mold_name}</div>
+          <div style="font-size:12px; color:#94a3b8;">${item.part_no} · 지정 포인트 ${item.expected_count}개</div>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn btn-warn" style="padding:5px 10px; font-size:12px;" onclick="editMasterItem(${item.item_id})">수정</button>
+          <button class="btn btn-ng" style="padding:5px 10px; font-size:12px;" onclick="deleteMaster(${item.item_id})">삭제</button>
+        </div>`;
       manageDiv.appendChild(row);
     });
 
@@ -519,8 +670,43 @@
     }
   }
 
-  function visionLoop() {
-    if (videoEl.readyState >= 2 && document.getElementById('tab-inspect').classList.contains('active')) {
+  // ==========================================
+  // 색상 판정 & 실시간 검사 루프
+  // ==========================================
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0, s = max === 0 ? 0 : d / max, v = max;
+    if (max !== min) {
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h * 360, s * 100, v * 100];
+  }
+
+  function matchTargetColor(r, g, b, targetColors) {
+    const [h, s, v] = rgbToHsv(r, g, b);
+    for (const c of targetColors) {
+      if (c === 'yellow' && h >= 32 && h <= 72 && s >= 40 && v >= 40) return 'yellow';
+      if (c === 'blue' && h >= 195 && h <= 245 && s >= 40 && v >= 35) return 'blue';
+      if (c === 'red' && (h <= 15 || h >= 340) && s >= 45 && v >= 40) return 'red';
+      if (c === 'white' && s <= 20 && v >= 80) return 'white';
+    }
+    return null;
+  }
+
+  function captureFrameToProc(w = 320, h = 240) {
+    procCanvas.width = w; procCanvas.height = h;
+    procCtx.drawImage(videoEl, 0, 0, w, h);
+    return procCtx.getImageData(0, 0, w, h);
+  }
+
+  function mainLoop() {
+    if (document.getElementById('tab-register').classList.contains('active')) {
+      renderRegisterCanvas();
+    } else if (videoEl.readyState >= 2 && document.getElementById('tab-inspect').classList.contains('active')) {
       overlayCanvas.width = videoEl.videoWidth;
       overlayCanvas.height = videoEl.videoHeight;
       overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
@@ -530,7 +716,7 @@
         drawInspectionOverlay();
       }
     }
-    requestAnimationFrame(visionLoop);
+    requestAnimationFrame(mainLoop);
   }
 
   function processAutoTrigger() {
@@ -612,20 +798,23 @@
     activeItem.rois.forEach((roi, idx) => {
       const cx = (roi.nx * w) | 0;
       const cy = (roi.ny * h) | 0;
-      const rad = Math.max(8, (roi.nr * w) | 0);
+      const rad = Math.max(6, (roi.nr * w) | 0);
+      let totalInCircle = 0;
       let matched = 0;
 
       for (let y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++) {
         for (let x = Math.max(0, cx - rad); x <= Math.min(w - 1, cx + rad); x++) {
           if ((x - cx) ** 2 + (y - cy) ** 2 <= rad ** 2) {
+            totalInCircle++;
             const p = (y * w + x) * 4;
             if (matchTargetColor(data[p], data[p+1], data[p+2], activeItem.colorList)) matched++;
           }
         }
       }
 
-      const requiredPixels = Math.max(10, roi.basePixels * (config.sensitivity / 100));
-      const isOk = matched >= requiredPixels;
+      // 지정된 원 내부 픽셀 중 설정된 민감도(%) 이상이 목표 색상이면 OK
+      const fillRatio = totalInCircle > 0 ? (matched / totalInCircle) * 100 : 0;
+      const isOk = fillRatio >= config.sensitivity;
       pointStatus.push(isOk);
       if (!isOk) missing.push(idx + 1);
     });
@@ -669,7 +858,7 @@
       overlayCtx.beginPath(); overlayCtx.arc(px, py, pr, 0, Math.PI * 2); overlayCtx.stroke();
 
       overlayCtx.fillStyle = color;
-      overlayCtx.font = 'bold 22px sans-serif';
+      overlayCtx.font = 'bold 20px sans-serif';
       overlayCtx.fillText(`#${idx + 1}`, px - 12, py - pr - 6);
     });
   }
@@ -765,11 +954,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_checkSQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v2SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_checkSQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v2SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -782,27 +971,23 @@
     document.getElementById('tab-' + tabName).classList.add('active');
     btnEl.classList.add('active');
     if (tabName === 'logs') loadLogs();
-    if (tabName === 'register') drawRegisterPreview();
   }
 
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgDelay').value = config.delay;
     document.getElementById('lblDelay').innerText = config.delay;
     document.getElementById('cfgSens').value = config.sensitivity;
     document.getElementById('lblSens').innerText = config.sensitivity;
-    document.getElementById('cfgMinBlob').value = config.minBlob;
-    document.getElementById('lblMinBlob').innerText = config.minBlob;
   }
 
   function saveSettings() {
     config.delay = parseFloat(document.getElementById('cfgDelay').value);
     config.sensitivity = parseInt(document.getElementById('cfgSens').value);
-    config.minBlob = parseInt(document.getElementById('cfgMinBlob').value);
-    localStorage.setItem('plakor_cfg', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v2', JSON.stringify(config));
     alert('검사 감도 설정이 저장되었습니다.');
   }
 </script>
