@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PLAKOR 범용 누락방지 비전검사기</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
+      --primary: #2563eb; --ok: #16a34a; --ng: #dc2626; --warn: #eab308;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    
+    /* 상단 헤더 */
+    header {
+      background: #020617; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #334155;
+    }
+    .brand { font-weight: 800; font-size: 16px; color: #38bdf8; letter-spacing: 0.5px; }
+    .db-badge { font-size: 11px; background: #1e293b; padding: 3px 8px; border-radius: 12px; color: #4ade80; border: 1px solid #334155; }
+
+    /* 메인 컨텐츠 영역 */
+    main { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; }
+    .tab-page { display: none; flex-direction: column; height: 100%; gap: 10px; }
+    .tab-page.active { display: flex; }
+
+    /* 카메라 & 캔버스 뷰 */
+    .cam-wrapper {
+      position: relative; width: 100%; flex: 1; background: #000; border-radius: 12px; overflow: hidden;
+      border: 4px solid #334155; transition: border-color 0.2s; min-height: 240px;
+    }
+    .cam-wrapper.state-ok { border-color: var(--ok); box-shadow: 0 0 20px rgba(22,163,74,0.6); }
+    .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 25px rgba(220,38,38,0.8); }
+    .cam-wrapper.state-busy { border-color: var(--warn); }
+    video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
+
+    /* 상태 배너 */
+    .status-banner {
+      padding: 14px; border-radius: 10px; text-align: center; font-size: 20px; font-weight: 800;
+      background: var(--card); border: 1px solid #334155;
+    }
+    .status-banner.ok { background: var(--ok); color: #fff; }
+    .status-banner.ng { background: var(--ng); color: #fff; animation: blink 0.6s infinite alternate; }
+    .status-banner.busy { background: #854d0e; color: #fef08a; }
+    @keyframes blink { from { opacity: 1; } to { opacity: 0.7; } }
+
+    /* 통계 바 */
+    .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+    .stat-box { background: var(--card); padding: 8px 4px; border-radius: 8px; text-align: center; }
+    .stat-box .lbl { font-size: 11px; color: var(--muted); }
+    .stat-box .val { font-size: 17px; font-weight: 800; margin-top: 2px; }
+
+    /* 폼 & 버튼 */
+    .card { background: var(--card); padding: 12px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+    label { font-size: 12px; color: var(--muted); font-weight: bold; }
+    input, select {
+      width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569;
+      background: #0f172a; color: #fff; font-size: 15px;
+    }
+    .btn {
+      padding: 12px; border: none; border-radius: 8px; font-size: 15px; font-weight: 700;
+      cursor: pointer; color: #fff; background: var(--primary); text-align: center;
+    }
+    .btn:active { opacity: 0.8; }
+    .btn-ok { background: var(--ok); }
+    .btn-ng { background: var(--ng); }
+    .btn-warn { background: #d97706; }
+    .btn-gray { background: #475569; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-row > * { flex: 1; }
+
+    /* 색상 체크박스 칩 */
+    .color-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      padding: 6px 12px; border-radius: 20px; border: 1px solid #475569; font-size: 13px;
+      cursor: pointer; user-select: none; background: #0f172a;
+    }
+    .chip.selected { border-color: #38bdf8; background: #1e3a8a; font-weight: bold; }
+
+    /* 이력 테이블 */
+    .log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .log-item {
+      background: var(--card); padding: 10px; border-radius: 8px; display: flex;
+      justify-content: space-between; align-items: center; border-left: 5px solid var(--ok);
+    }
+    .log-item.ng { border-left-color: var(--ng); }
+
+    /* 하단 4개 네비게이션 탭 */
+    nav {
+      display: grid; grid-template-columns: repeat(4, 1fr); background: #020617;
+      border-top: 1px solid #334155; height: 60px;
+    }
+    nav button {
+      background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    }
+    nav button.active { color: #38bdf8; background: #0f172a; border-top: 3px solid #38bdf8; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">PLAKOR VISION</div>
+  <div class="db-badge" id="dbStatus">DB 연결 준비중...</div>
+</header>
+
+<main>
+  <!-- 1. [검사 실행] 탭 -->
+  <section id="tab-inspect" class="tab-page active">
+    <div style="display:flex; gap:6px;">
+      <select id="activeItemSelect" onchange="selectActiveItem()"></select>
+      <button class="btn btn-gray" style="width:85px; padding:8px; font-size:13px;" onclick="manualInspect()">수동판정</button>
+    </div>
+
+    <div class="stat-row">
+      <div class="stat-box"><div class="lbl">기준수량</div><div class="val" id="statExpected">0</div></div>
+      <div class="stat-box"><div class="lbl">양품(OK)</div><div class="val" style="color:#4ade80;" id="statOk">0</div></div>
+      <div class="stat-box"><div class="lbl">불량(NG)</div><div class="val" style="color:#f87171;" id="statNg">0</div></div>
+      <div class="stat-box"><div class="lbl">불량률</div><div class="val" id="statRate">0.0%</div></div>
+    </div>
+
+    <div class="cam-wrapper" id="camBox">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="overlayCanvas"></canvas>
+    </div>
+
+    <div class="status-banner" id="statusBanner">품목을 선택하고 지그에 제품을 올리세요</div>
+  </section>
+
+  <!-- 2. [품목(마스터) 등록] 탭 -->
+  <section id="tab-register" class="tab-page">
+    <div class="card">
+      <div class="btn-row">
+        <div>
+          <label>금형 / 차종명</label>
+          <input type="text" id="regMold" placeholder="예: ZN 범퍼 브라켓" />
+        </div>
+        <div>
+          <label>품번 (Part No)</label>
+          <input type="text" id="regPartNo" placeholder="예: 86513-XXXXX" />
+        </div>
+      </div>
+
+      <label>검출할 화스너/부품 색상 선택 (복수 가능)</label>
+      <div class="color-chips" id="colorChips">
+        <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노란색</div>
+        <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파란색</div>
+        <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨간색</div>
+        <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-gray" onclick="captureEmptyJig()">1. 빈 지그 촬영</button>
+        <button class="btn btn-warn" onclick="captureMasterAndExtract()">2. 마스터 자동추출</button>
+      </div>
+      <div id="extractResultText" style="font-size:13px; color:#38bdf8; font-weight:bold;">
+        * 정상 완제품을 올린 뒤 [2. 마스터 자동추출]을 누르세요. (화면 터치로 포인트 추가/삭제 가능)
+      </div>
+    </div>
+
+    <div class="cam-wrapper" id="regCamBox" onclick="manualTogglePoint(event)">
+      <canvas id="regCanvas"></canvas>
+    </div>
+
+    <button class="btn btn-ok" onclick="saveMasterItem()">✔ 마스터 품목 DB 저장</button>
+  </section>
+
+  <!-- 3. [기록 확인 / 추출] 탭 -->
+  <section id="tab-logs" class="tab-page">
+    <div class="card">
+      <div class="btn-row">
+        <input type="date" id="filterDate" onchange="loadLogs()" />
+        <select id="filterResult" onchange="loadLogs()">
+          <option value="ALL">전체 판정 (OK+NG)</option>
+          <option value="NG">불량(NG)만 보기</option>
+          <option value="OK">양품(OK)만 보기</option>
+        </select>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-ok" onclick="exportCSV()">📊 엑셀(CSV) 내보내기</button>
+        <button class="btn btn-primary" onclick="exportDBFile()">💾 원본 .DB 파일 백업</button>
+      </div>
+    </div>
+
+    <div class="log-list" id="logList"></div>
+  </section>
+
+  <!-- 4. [환경 설정] 탭 -->
+  <section id="tab-settings" class="tab-page">
+    <div class="card">
+      <label>무터치 자동 촬영 지연시간 (초): <span id="lblDelay">0.5</span>초</label>
+      <input type="range" id="cfgDelay" min="0.2" max="2.0" step="0.1" value="0.5"
+             oninput="document.getElementById('lblDelay').innerText=this.value" />
+
+      <label>화스너 판정 민감도 (마스터 면적 대비 %): <span id="lblSens">65</span>%</label>
+      <input type="range" id="cfgSens" min="30" max="95" step="5" value="65"
+             oninput="document.getElementById('lblSens').innerText=this.value" />
+
+      <label>부자재 최소 크기 필터 (노이즈 제거 픽셀): <span id="lblMinBlob">120</span>px</label>
+      <input type="range" id="cfgMinBlob" min="40" max="500" step="20" value="120"
+             oninput="document.getElementById('lblMinBlob').innerText=this.value" />
+
+      <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+    </div>
+
+    <div class="card">
+      <label>등록된 마스터 품목 관리</label>
+      <div id="masterManageList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="active" onclick="switchTab('inspect', this)">📷<br>검사 실행</button>
+  <button onclick="switchTab('register', this)">➕<br>품목 등록</button>
+  <button onclick="switchTab('logs', this)">📋<br>기록 확인</button>
+  <button onclick="switchTab('settings', this)">⚙️<br>환경 설정</button>
+</nav>
+
+<canvas id="procCanvas" style="display:none;"></canvas>
+
+<script>
+  let videoEl = document.getElementById('video');
+  let overlayCanvas = document.getElementById('overlayCanvas');
+  let overlayCtx = overlayCanvas.getContext('2d');
+  let procCanvas = document.getElementById('procCanvas');
+  let procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+  let masterItems = [];
+  let activeItem = null;
+  let tempRois = [];
+  let emptyFrameData = null;
+
+  let machineState = 'EMPTY';
+  let prevFrameGray = null;
+  let stillStartTime = 0;
+  let lastJudgment = null;
+
+  let config = { delay: 0.5, sensitivity: 65, minBlob: 120 };
+  let sqliteDB = null;
+  let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
+
+  window.onload = async () => {
+    document.getElementById('filterDate').value = new Date().toISOString().slice(0, 10);
+    loadSettings();
+    await initDatabase();
+    await startRearCamera();
+    await loadMasterItems();
+    requestAnimationFrame(visionLoop);
+  };
+
+  async function startRearCamera() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { exact: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      }).catch(() => navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }));
+
+      videoEl.srcObject = stream;
+      await videoEl.play();
+
+      if (isNativeCapacitor && window.Capacitor.Plugins.KeepAwake) {
+        await window.Capacitor.Plugins.KeepAwake.keepAwake();
+      }
+    } catch (e) {
+      alert('후면 카메라 권한을 허용해 주세요: ' + e.message);
+    }
+  }
+
+  async function initDatabase() {
+    if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
+      try {
+        const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
+        await sqlite.createConnection({ database: 'fastener_check', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check' });
+        await sqlite.execute({
+          database: 'fastener_check',
+          statements: `
+            CREATE TABLE IF NOT EXISTS master_items (
+              item_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              mold_name TEXT, part_no TEXT, colors TEXT,
+              expected_count INTEGER, roi_json TEXT, created_at TEXT
+            );
+            CREATE TABLE IF NOT EXISTS inspection_logs (
+              log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              inspected_at TEXT, part_no TEXT, mold_name TEXT,
+              result TEXT, detected_count INTEGER, expected_count INTEGER, missing_points TEXT
+            );
+          `
+        });
+        sqliteDB = sqlite;
+        document.getElementById('dbStatus').innerText = 'SQLite DB 연결됨';
+        return;
+      } catch (err) {
+        console.error('Native SQLite Error:', err);
+      }
+    }
+    document.getElementById('dbStatus').innerText = '테스트 모드(로컬저장)';
+  }
+
+  async function dbRun(sql, params = []) {
+    if (sqliteDB) {
+      return await sqliteDB.run({ database: 'fastener_check', statement: sql, values: params });
+    }
+    if (sql.startsWith('INSERT INTO master_items')) {
+      const list = JSON.parse(localStorage.getItem('plakor_masters') || '[]');
+      list.push({
+        item_id: Date.now(), mold_name: params[0], part_no: params[1],
+        colors: params[2], expected_count: params[3], roi_json: params[4], created_at: params[5]
+      });
+      localStorage.setItem('plakor_masters', JSON.stringify(list));
+    } else if (sql.startsWith('DELETE FROM master_items')) {
+      let list = JSON.parse(localStorage.getItem('plakor_masters') || '[]');
+      list = list.filter(x => x.item_id !== params[0]);
+      localStorage.setItem('plakor_masters', JSON.stringify(list));
+    } else if (sql.startsWith('INSERT INTO inspection_logs')) {
+      const logs = JSON.parse(localStorage.getItem('plakor_logs') || '[]');
+      logs.unshift({
+        log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
+        result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6]
+      });
+      localStorage.setItem('plakor_logs', JSON.stringify(logs));
+    }
+  }
+
+  async function dbQuery(sql, params = []) {
+    if (sqliteDB) {
+      const res = await sqliteDB.query({ database: 'fastener_check', statement: sql, values: params });
+      return res.values || [];
+    }
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs') || '[]');
+    return [];
+  }
+
+  function rgbToHsv(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    let h = 0, s = max === 0 ? 0 : d / max, v = max;
+    if (max !== min) {
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h * 360, s * 100, v * 100];
+  }
+
+  function matchTargetColor(r, g, b, targetColors) {
+    const [h, s, v] = rgbToHsv(r, g, b);
+    for (const c of targetColors) {
+      if (c === 'yellow' && h >= 35 && h <= 70 && s >= 45 && v >= 45) return 'yellow';
+      if (c === 'blue' && h >= 195 && h <= 245 && s >= 45 && v >= 35) return 'blue';
+      if (c === 'red' && (h <= 15 || h >= 340) && s >= 50 && v >= 40) return 'red';
+      if (c === 'white' && s <= 18 && v >= 82) return 'white';
+    }
+    return null;
+  }
+
+  function captureFrameToProc(w = 320, h = 240) {
+    procCanvas.width = w; procCanvas.height = h;
+    procCtx.drawImage(videoEl, 0, 0, w, h);
+    return procCtx.getImageData(0, 0, w, h);
+  }
+
+  function captureEmptyJig() {
+    emptyFrameData = captureFrameToProc(320, 240);
+    alert('빈 지그 기준 배경이 저장되었습니다. 이제 정상 완제품을 올려주세요.');
+  }
+
+  function captureMasterAndExtract() {
+    const w = 320, h = 240;
+    const img = captureFrameToProc(w, h);
+    const data = img.data;
+    const selectedColors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color);
+    if (selectedColors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
+
+    const mask = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      const idx = i * 4;
+      if (emptyFrameData) {
+        const diff = Math.abs(data[idx] - emptyFrameData.data[idx]) +
+                     Math.abs(data[idx+1] - emptyFrameData.data[idx+1]) +
+                     Math.abs(data[idx+2] - emptyFrameData.data[idx+2]);
+        if (diff < 45) continue;
+      }
+      if (matchTargetColor(data[idx], data[idx+1], data[idx+2], selectedColors)) mask[i] = 1;
+    }
+
+    const visited = new Uint8Array(w * h);
+    const blobs = [];
+    for (let y = 2; y < h - 2; y++) {
+      for (let x = 2; x < w - 2; x++) {
+        const start = y * w + x;
+        if (mask[start] === 1 && !visited[start]) {
+          let queue = [start];
+          visited[start] = 1;
+          let sumX = 0, sumY = 0, count = 0;
+          while (queue.length > 0) {
+            const curr = queue.pop();
+            const cx = curr % w, cy = (curr / w) | 0;
+            sumX += cx; sumY += cy; count++;
+            const neighbors = [curr - 1, curr + 1, curr - w, curr + w];
+            for (const nb of neighbors) {
+              if (nb >= 0 && nb < w * h && mask[nb] === 1 && !visited[nb]) {
+                visited[nb] = 1;
+                queue.push(nb);
+              }
+            }
+          }
+          if (count >= config.minBlob / 4) {
+            blobs.push({
+              nx: (sumX / count) / w,
+              ny: (sumY / count) / h,
+              nr: Math.max(0.045, Math.sqrt(count / Math.PI) / w * 1.8),
+              basePixels: count
+            });
+          }
+        }
+      }
+    }
+
+    blobs.sort((a, b) => (Math.abs(a.ny - b.ny) < 0.08 ? a.nx - b.nx : a.ny - b.ny));
+    tempRois = blobs;
+    drawRegisterPreview();
+    document.getElementById('extractResultText').innerText =
+      `총 ${tempRois.length}개 포인트 자동 검출됨! (잘못된 위치는 화면 터치로 삭제/추가 가능)`;
+  }
+
+  function drawRegisterPreview() {
+    const regCanvas = document.getElementById('regCanvas');
+    regCanvas.width = videoEl.videoWidth || 640;
+    regCanvas.height = videoEl.videoHeight || 480;
+    const ctx = regCanvas.getContext('2d');
+    ctx.drawImage(videoEl, 0, 0, regCanvas.width, regCanvas.height);
+
+    tempRois.forEach((pt, idx) => {
+      const px = pt.nx * regCanvas.width;
+      const py = pt.ny * regCanvas.height;
+      const pr = pt.nr * regCanvas.width;
+      ctx.strokeStyle = '#22c55e'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#22c55e'; ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(`#${idx + 1}`, px - 12, py - pr - 6);
+    });
+  }
+
+  function manualTogglePoint(e) {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width;
+    const ny = (e.clientY - rect.top) / rect.height;
+
+    const hitIdx = tempRois.findIndex(pt => Math.hypot(pt.nx - nx, pt.ny - ny) < pt.nr * 1.3);
+    if (hitIdx >= 0) {
+      tempRois.splice(hitIdx, 1);
+    } else {
+      tempRois.push({ nx, ny, nr: 0.055, basePixels: 40 });
+    }
+    drawRegisterPreview();
+    document.getElementById('extractResultText').innerText = `수정 완료: 현재 총 ${tempRois.length}개 포인트 지정됨`;
+  }
+
+  async function saveMasterItem() {
+    const mold = document.getElementById('regMold').value.trim();
+    const partNo = document.getElementById('regPartNo').value.trim();
+    const colors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color).join(',');
+    if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
+    if (tempRois.length === 0) return alert('최소 1개 이상의 검출 포인트가 필요합니다.');
+
+    await dbRun(
+      `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, created_at) VALUES (?,?,?,?,?,?)`,
+      [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), new Date().toISOString()]
+    );
+    alert(`[${mold} / ${partNo}] 마스터 등록 완료 (${tempRois.length}개 포인트)`);
+    tempRois = [];
+    await loadMasterItems();
+    switchTab('inspect', document.querySelector('nav button'));
+  }
+
+  async function loadMasterItems() {
+    masterItems = await dbQuery(`SELECT * FROM master_items ORDER BY item_id DESC`);
+    const sel = document.getElementById('activeItemSelect');
+    const manageDiv = document.getElementById('masterManageList');
+    sel.innerHTML = ''; manageDiv.innerHTML = '';
+
+    masterItems.forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item.item_id;
+      opt.innerText = `[${item.mold_name}] ${item.part_no} (${item.expected_count}개)`;
+      sel.appendChild(opt);
+
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:8px; border-radius:6px;';
+      row.innerHTML = `<span>${item.mold_name} (${item.part_no}) - ${item.expected_count}P</span>
+        <button class="btn btn-ng" style="padding:4px 10px; font-size:12px;" onclick="deleteMaster(${item.item_id})">삭제</button>`;
+      manageDiv.appendChild(row);
+    });
+
+    if (masterItems.length > 0) selectActiveItem();
+  }
+
+  async function deleteMaster(id) {
+    if (!confirm('이 마스터 품목을 삭제하시겠습니까?')) return;
+    await dbRun(`DELETE FROM master_items WHERE item_id = ?`, [id]);
+    await loadMasterItems();
+  }
+
+  async function selectActiveItem() {
+    const id = Number(document.getElementById('activeItemSelect').value);
+    activeItem = masterItems.find(x => x.item_id === id) || null;
+    if (activeItem) {
+      activeItem.rois = JSON.parse(activeItem.roi_json);
+      activeItem.colorList = activeItem.colors.split(',');
+      document.getElementById('statExpected').innerText = activeItem.expected_count;
+      machineState = 'EMPTY';
+      lastJudgment = null;
+      await updateTodayStats();
+    }
+  }
+
+  function visionLoop() {
+    if (videoEl.readyState >= 2 && document.getElementById('tab-inspect').classList.contains('active')) {
+      overlayCanvas.width = videoEl.videoWidth;
+      overlayCanvas.height = videoEl.videoHeight;
+      overlayCtx.clearRect(0, 0, overlayCanvas.width, overlayCanvas.height);
+
+      if (activeItem) {
+        processAutoTrigger();
+        drawInspectionOverlay();
+      }
+    }
+    requestAnimationFrame(visionLoop);
+  }
+
+  function processAutoTrigger() {
+    const w = 160, h = 120;
+    const frame = captureFrameToProc(w, h);
+    const gray = new Uint8Array(w * h);
+    let darkObjectPixels = 0;
+
+    for (let i = 0; i < w * h; i++) {
+      const idx = i * 4;
+      const lum = (frame.data[idx] * 0.299 + frame.data[idx+1] * 0.587 + frame.data[idx+2] * 0.114) | 0;
+      gray[i] = lum;
+      const x = i % w, y = (i / w) | 0;
+      if (x > w * 0.15 && x < w * 0.85 && y > h * 0.15 && y < h * 0.85 && lum < 85) {
+        darkObjectPixels++;
+      }
+    }
+
+    const hasProduct = darkObjectPixels > (w * h * 0.08);
+
+    let motionPixels = 0;
+    if (prevFrameGray) {
+      for (let i = 0; i < w * h; i += 2) {
+        if (Math.abs(gray[i] - prevFrameGray[i]) > 25) motionPixels++;
+      }
+    }
+    prevFrameGray = gray;
+    const isMoving = motionPixels > (w * h * 0.015);
+
+    const banner = document.getElementById('statusBanner');
+    const camBox = document.getElementById('camBox');
+
+    if (!hasProduct) {
+      machineState = 'EMPTY';
+      lastJudgment = null;
+      camBox.className = 'cam-wrapper';
+      banner.className = 'status-banner';
+      banner.innerText = '지그에 제품을 올려주세요';
+      return;
+    }
+
+    if (machineState === 'EMPTY') {
+      machineState = 'BUSY';
+      stillStartTime = performance.now();
+    }
+
+    if (machineState === 'BUSY') {
+      camBox.className = 'cam-wrapper state-busy';
+      banner.className = 'status-banner busy';
+      if (isMoving) {
+        stillStartTime = performance.now();
+        banner.innerText = '손을 떼면 자동 판정합니다...';
+      } else {
+        const elapsed = (performance.now() - stillStartTime) / 1000;
+        if (elapsed >= config.delay) {
+          runFastenerInspection();
+          machineState = 'JUDGED';
+        }
+      }
+    } else if (machineState === 'JUDGED' && lastJudgment && !lastJudgment.ok && isMoving) {
+      machineState = 'BUSY';
+      stillStartTime = performance.now();
+    }
+  }
+
+  function manualInspect() {
+    if (!activeItem) return alert('품목을 먼저 선택하세요.');
+    runFastenerInspection();
+    machineState = 'JUDGED';
+  }
+
+  async function runFastenerInspection() {
+    const w = 320, h = 240;
+    const frame = captureFrameToProc(w, h);
+    const data = frame.data;
+    const missing = [];
+    const pointStatus = [];
+
+    activeItem.rois.forEach((roi, idx) => {
+      const cx = (roi.nx * w) | 0;
+      const cy = (roi.ny * h) | 0;
+      const rad = Math.max(8, (roi.nr * w) | 0);
+      let matched = 0;
+
+      for (let y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++) {
+        for (let x = Math.max(0, cx - rad); x <= Math.min(w - 1, cx + rad); x++) {
+          if ((x - cx) ** 2 + (y - cy) ** 2 <= rad ** 2) {
+            const p = (y * w + x) * 4;
+            if (matchTargetColor(data[p], data[p+1], data[p+2], activeItem.colorList)) matched++;
+          }
+        }
+      }
+
+      const requiredPixels = Math.max(10, roi.basePixels * (config.sensitivity / 100));
+      const isOk = matched >= requiredPixels;
+      pointStatus.push(isOk);
+      if (!isOk) missing.push(idx + 1);
+    });
+
+    const isAllOk = missing.length === 0;
+    const detectedCount = activeItem.expected_count - missing.length;
+    lastJudgment = { ok: isAllOk, missing, pointStatus };
+
+    const banner = document.getElementById('statusBanner');
+    const camBox = document.getElementById('camBox');
+
+    if (isAllOk) {
+      camBox.className = 'cam-wrapper state-ok';
+      banner.className = 'status-banner ok';
+      banner.innerText = `✔ OK (${detectedCount}/${activeItem.expected_count})`;
+      playBeep(true);
+    } else {
+      camBox.className = 'cam-wrapper state-ng';
+      banner.className = 'status-banner ng';
+      banner.innerText = `✖ NG - [${missing.join(', ')}번] 화스너 누락!`;
+      playBeep(false);
+    }
+
+    const nowStr = new Date().toLocaleString('sv-SE');
+    await dbRun(
+      `INSERT INTO inspection_logs (inspected_at, part_no, mold_name, result, detected_count, expected_count, missing_points) VALUES (?,?,?,?,?,?,?)`,
+      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, activeItem.expected_count, missing.join(',')]
+    );
+    await updateTodayStats();
+  }
+
+  function drawInspectionOverlay() {
+    const W = overlayCanvas.width, H = overlayCanvas.height;
+    activeItem.rois.forEach((roi, idx) => {
+      const px = roi.nx * W, py = roi.ny * H, pr = roi.nr * W;
+      let color = '#38bdf8';
+      if (lastJudgment) color = lastJudgment.pointStatus[idx] ? '#22c55e' : '#ef4444';
+
+      overlayCtx.strokeStyle = color;
+      overlayCtx.lineWidth = lastJudgment && !lastJudgment.pointStatus[idx] ? 6 : 3;
+      overlayCtx.beginPath(); overlayCtx.arc(px, py, pr, 0, Math.PI * 2); overlayCtx.stroke();
+
+      overlayCtx.fillStyle = color;
+      overlayCtx.font = 'bold 22px sans-serif';
+      overlayCtx.fillText(`#${idx + 1}`, px - 12, py - pr - 6);
+    });
+  }
+
+  function playBeep(isOk) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      gain.gain.value = 0.8;
+      if (isOk) {
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.1);
+        osc.start(); osc.stop(ctx.currentTime + 0.22);
+      } else {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(320, ctx.currentTime);
+        osc.frequency.setValueAtTime(240, ctx.currentTime + 0.2);
+        osc.start(); osc.stop(ctx.currentTime + 0.5);
+      }
+    } catch (e) {}
+  }
+
+  async function updateTodayStats() {
+    if (!activeItem) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const logs = await dbQuery(`SELECT * FROM inspection_logs`);
+    const filtered = logs.filter(l => l.part_no === activeItem.part_no && l.inspected_at.startsWith(today));
+    const okCnt = filtered.filter(l => l.result === 'OK').length;
+    const ngCnt = filtered.filter(l => l.result === 'NG').length;
+    const total = okCnt + ngCnt;
+    document.getElementById('statOk').innerText = okCnt;
+    document.getElementById('statNg').innerText = ngCnt;
+    document.getElementById('statRate').innerText = total > 0 ? ((ngCnt / total) * 100).toFixed(1) + '%' : '0.0%';
+  }
+
+  async function loadLogs() {
+    const fDate = document.getElementById('filterDate').value;
+    const fRes = document.getElementById('filterResult').value;
+    const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
+    const listDiv = document.getElementById('logList');
+    listDiv.innerHTML = '';
+
+    const filtered = logs.filter(l => {
+      const matchDate = !fDate || l.inspected_at.startsWith(fDate);
+      const matchRes = fRes === 'ALL' || l.result === fRes;
+      return matchDate && matchRes;
+    });
+
+    filtered.slice(0, 200).forEach(l => {
+      const div = document.createElement('div');
+      div.className = `log-item ${l.result === 'NG' ? 'ng' : ''}`;
+      div.innerHTML = `
+        <div>
+          <div style="font-weight:bold; font-size:14px;">[${l.mold_name}] ${l.part_no}</div>
+          <div style="font-size:12px; color:#94a3b8;">${l.inspected_at} ${l.missing_points ? '· 누락: #' + l.missing_points : ''}</div>
+        </div>
+        <div style="font-weight:900; font-size:16px; color:${l.result === 'OK' ? '#4ade80' : '#f87171'};">
+          ${l.result} (${l.detected_count}/${l.expected_count})
+        </div>`;
+      listDiv.appendChild(div);
+    });
+  }
+
+  async function exportCSV() {
+    const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
+    let csv = '\uFEFF검사일시,금형명,품번,판정,검출수량,기준수량,누락위치\n';
+    logs.forEach(l => {
+      csv += `${l.inspected_at},"${l.mold_name}","${l.part_no}",${l.result},${l.detected_count},${l.expected_count},"${l.missing_points || ''}"\n`;
+    });
+
+    if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
+      const fileName = `PLAKOR_검사기록_${new Date().toISOString().slice(0,10)}.csv`;
+      const res = await window.Capacitor.Plugins.Filesystem.writeFile({
+        path: fileName, data: csv, directory: 'DOCUMENTS', encoding: 'utf8'
+      });
+      if (window.Capacitor.Plugins.Share) {
+        await window.Capacitor.Plugins.Share.share({ title: '검사기록 엑셀 내보내기', url: res.uri });
+      } else {
+        alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+      }
+    } else {
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `PLAKOR_검사기록_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+    }
+  }
+
+  async function exportDBFile() {
+    if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
+      try {
+        const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
+          path: '../databases/fastener_checkSQLite.db', directory: 'DATA'
+        });
+        await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
+      } catch (e) {
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_checkSQLite.db');
+      }
+    } else {
+      alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
+    }
+  }
+
+  function switchTab(tabName, btnEl) {
+    document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    document.getElementById('tab-' + tabName).classList.add('active');
+    btnEl.classList.add('active');
+    if (tabName === 'logs') loadLogs();
+    if (tabName === 'register') drawRegisterPreview();
+  }
+
+  function toggleChip(el) { el.classList.toggle('selected'); }
+
+  function loadSettings() {
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg') || 'null');
+    if (saved) config = saved;
+    document.getElementById('cfgDelay').value = config.delay;
+    document.getElementById('lblDelay').innerText = config.delay;
+    document.getElementById('cfgSens').value = config.sensitivity;
+    document.getElementById('lblSens').innerText = config.sensitivity;
+    document.getElementById('cfgMinBlob').value = config.minBlob;
+    document.getElementById('lblMinBlob').innerText = config.minBlob;
+  }
+
+  function saveSettings() {
+    config.delay = parseFloat(document.getElementById('cfgDelay').value);
+    config.sensitivity = parseInt(document.getElementById('cfgSens').value);
+    config.minBlob = parseInt(document.getElementById('cfgMinBlob').value);
+    localStorage.setItem('plakor_cfg', JSON.stringify(config));
+    alert('검사 감도 설정이 저장되었습니다.');
+  }
+</script>
+</body>
+</html>

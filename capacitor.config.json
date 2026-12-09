@@ -1,0 +1,14 @@
+{
+  "appId": "com.plakor.vision.inspector",
+  "appName": "PLAKOR 비전검사기",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "plugins": {
+    "CapacitorSQLite": {
+      "androidIsEncryption": false,
+      "androidBiometric": {
+        "biometricAuth": false
+      }
+    }
+  }
+}
