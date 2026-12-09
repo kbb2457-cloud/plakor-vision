@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 범용 누락방지 비전검사기 v2.5</title>
+  <title>PLAKOR 범용 누락방지 비전검사기 v2.6</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -134,15 +134,15 @@
 <!-- NG 발생 시 풀스크린 강제 경보 및 인터록 잠금 화면 -->
 <div class="ng-lock-overlay" id="ngLockOverlay">
   <div class="ng-lock-title">⚠️ 불량 (NG) 발생</div>
-  <div class="ng-lock-detail" id="ngLockDetailText">[2번] 화스너 누락!</div>
+  <div class="ng-lock-detail" id="ngLockDetailText">[2번] 화스너/볼트 누락!</div>
   <div class="ng-lock-sub">
-    적재 금지! 누락된 화스너를 조립한 후<br>아래 버튼을 눌러 재검사하세요.
+    적재 금지! 누락된 부품을 조립한 후<br>아래 버튼을 눌러 재검사하세요.
   </div>
   <button class="ng-ack-btn" onclick="acknowledgeNgLock()">✔ 불량 확인 및 해제 (재검사)</button>
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v2.5</div>
+  <div class="brand">PLAKOR VISION v2.6</div>
   <div style="display:flex; gap:5px; align-items:center;">
     <button class="btn btn-gray" id="btnMaskToggle" style="padding:3px 7px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터</button>
     <button class="btn btn-gray" style="padding:3px 7px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
@@ -203,9 +203,10 @@
       </div>
 
       <div>
-        <label>검출할 화스너 색상 (지정 위치 내에서 해당 색상 픽셀 검사)</label>
+        <label>검출할 화스너/볼트 색상 (복수 선택 가능)</label>
         <div class="color-chips" id="colorChips" style="margin-top:4px;">
           <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노란색</div>
+          <div class="chip" data-color="black" onclick="toggleChip(this)">⚫ 검은색(볼트)</div>
           <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파란색</div>
           <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨간색</div>
           <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
@@ -220,7 +221,7 @@
     </div>
 
     <div class="tool-bar">
-      <span style="font-size:12px; color:#cbd5e1;" id="regGuideText">1) 촬영/업로드 후 화스너 위치를 터치해 지정</span>
+      <span style="font-size:12px; color:#cbd5e1;" id="regGuideText">1) 촬영/업로드 후 화스너·볼트 위치를 터치해 지정</span>
       <div class="radius-ctrl">
         <span>원 크기</span>
         <button onclick="changeDefaultRadius(-0.01)">-</button>
@@ -266,7 +267,7 @@
       <input type="range" id="cfgDelay" min="0.2" max="2.0" step="0.1" value="0.5"
              oninput="document.getElementById('lblDelay').innerText=this.value" />
 
-      <label>화스너 검출 기준 픽셀 수 (높을수록 엄격함, 기본 35px): <span id="lblMinPx">35</span>px</label>
+      <label>화스너/볼트 검출 기준 픽셀 수 (높을수록 엄격함, 기본 35px): <span id="lblMinPx">35</span>px</label>
       <input type="range" id="cfgMinPx" min="10" max="300" step="5" value="35"
              oninput="document.getElementById('lblMinPx').innerText=this.value" />
 
@@ -520,7 +521,7 @@
     isLivePreview = false;
     document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
     document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-    document.getElementById('regGuideText').innerText = '화스너 위치를 터치해 지정하세요 (기존 원 터치 시 삭제)';
+    document.getElementById('regGuideText').innerText = '화스너·볼트 위치를 터치해 지정하세요 (기존 원 터치 시 삭제)';
   }
 
   function handleImageUpload(event) {
@@ -541,7 +542,7 @@
         isLivePreview = false;
         document.getElementById('btnCaptureMaster').innerText = '🔄 카메라로 다시 촬영';
         document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-        document.getElementById('regGuideText').innerText = '업로드 완료! 화스너 위치를 터치해 지정/수정하세요.';
+        document.getElementById('regGuideText').innerText = '업로드 완료! 화스너·볼트 위치를 터치해 지정/수정하세요.';
       };
       img.src = e.target.result;
     };
@@ -704,7 +705,7 @@
 
     if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
     if (colors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
-    if (tempRois.length === 0) return alert('화면을 터치해 화스너 위치를 1개 이상 지정해 주세요.');
+    if (tempRois.length === 0) return alert('화면을 터치해 화스너·볼트 위치를 1개 이상 지정해 주세요.');
 
     let imgDataUrl = '';
     if (masterSnapshot) {
@@ -795,6 +796,9 @@
     }
   }
 
+  // ==========================================
+  // 색상 판정 (노랑, 검은색 볼트류, 파랑, 빨강, 흰색)
+  // ==========================================
   function rgbToHsv(r, g, b) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
@@ -813,6 +817,10 @@
     for (const c of targetColors) {
       if (c === 'yellow') {
         if (h >= 38 && h <= 65 && s >= 52 && v >= 50 && (r - b) > 65 && (g - b) > 55) return 'yellow';
+      }
+      if (c === 'black') {
+        // 검은색 볼트/클립류: 명도(V)가 32% 이하이고 RGB 각 채널이 모두 82 이하인 짙은 흑색 픽셀 검출
+        if (v <= 32 && r <= 82 && g <= 82 && b <= 82) return 'black';
       }
       if (c === 'blue') {
         if (h >= 195 && h <= 245 && s >= 55 && v >= 40 && (b - r) > 50) return 'blue';
@@ -1048,7 +1056,7 @@
     } else {
       camBox.className = 'cam-wrapper state-ng';
       banner.className = 'status-banner ng';
-      banner.innerText = `✖ NG - [${missing.join(', ')}번] 화스너 누락!`;
+      banner.innerText = `✖ NG - [${missing.join(', ')}번] 화스너/볼트 누락!`;
       triggerNgAlarmAndLock(missing);
     }
 
@@ -1109,7 +1117,7 @@
 
     if (config.ngLock) {
       isNgLocked = true;
-      document.getElementById('ngLockDetailText').innerText = `[${missingList.join(', ')}번] 화스너 누락!`;
+      document.getElementById('ngLockDetailText').innerText = `[${missingList.join(', ')}번] 화스너/볼트 누락!`;
       document.getElementById('ngLockOverlay').classList.add('show');
 
       if (alarmInterval) clearInterval(alarmInterval);
@@ -1134,7 +1142,7 @@
     stillStartTime = performance.now();
     const banner = document.getElementById('statusBanner');
     banner.className = 'status-banner busy';
-    banner.innerText = '누락 화스너 조립 후 손을 떼면 재판정합니다...';
+    banner.innerText = '누락 부품 조립 후 손을 떼면 재판정합니다...';
   }
 
   function testNgAlarmSound() {
@@ -1236,7 +1244,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_5') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_6') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgDelay').value = config.delay;
     document.getElementById('lblDelay').innerText = config.delay;
@@ -1252,7 +1260,7 @@
     config.minPx = parseInt(document.getElementById('cfgMinPx').value);
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
-    localStorage.setItem('plakor_cfg_v2_5', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v2_6', JSON.stringify(config));
     alert('검사 감도 및 경보 설정이 저장되었습니다.');
   }
 </script>
