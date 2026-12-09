@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 범용 누락방지 비전검사기 v2.3</title>
+  <title>PLAKOR 범용 누락방지 비전검사기 v2.5</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -19,7 +19,7 @@
     .brand { font-weight: 800; font-size: 15px; color: #38bdf8; letter-spacing: 0.5px; }
     .db-badge { font-size: 11px; background: #1e293b; padding: 3px 7px; border-radius: 12px; color: #4ade80; border: 1px solid #334155; }
 
-    main { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; }
+    main { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; position: relative; }
     .tab-page { display: none; flex-direction: column; height: 100%; gap: 8px; }
     .tab-page.active { display: flex; }
 
@@ -28,7 +28,7 @@
       border: 3px solid #334155; transition: border-color 0.2s; min-height: 220px; touch-action: none;
     }
     .cam-wrapper.state-ok { border-color: var(--ok); box-shadow: 0 0 20px rgba(22,163,74,0.6); }
-    .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 25px rgba(220,38,38,0.8); }
+    .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 25px rgba(220,38,38,0.9); }
     .cam-wrapper.state-busy { border-color: var(--warn); }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     #overlayCanvas, #regCanvas { background: transparent !important; pointer-events: none; }
@@ -40,14 +40,39 @@
     }
     .cam-fallback-overlay.show { display: flex; }
 
+    /* NG 발생 시 풀스크린 강제 경보 오버레이 (진동 없음 - 거치대 고정용) */
+    .ng-lock-overlay {
+      position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+      background: rgba(185, 28, 28, 0.94); z-index: 9999;
+      display: none; flex-direction: column; align-items: center; justify-content: center;
+      padding: 20px; text-align: center; gap: 18px;
+      animation: alarmFlash 0.45s infinite alternate;
+    }
+    .ng-lock-overlay.show { display: flex; }
+    @keyframes alarmFlash {
+      from { background: rgba(185, 28, 28, 0.95); }
+      to { background: rgba(239, 68, 68, 0.82); }
+    }
+    .ng-lock-title { font-size: 46px; font-weight: 900; color: #fff; text-shadow: 0 4px 12px rgba(0,0,0,0.6); }
+    .ng-lock-detail {
+      font-size: 26px; font-weight: 800; color: #fef08a; background: rgba(0,0,0,0.45);
+      padding: 14px 22px; border-radius: 12px; border: 2px solid #facc15;
+    }
+    .ng-lock-sub { font-size: 16px; color: #fff; font-weight: bold; line-height: 1.4; }
+    .ng-ack-btn {
+      width: 100%; max-width: 340px; padding: 20px; font-size: 22px; font-weight: 900;
+      background: #ffffff; color: #b91c1c; border: none; border-radius: 14px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4); cursor: pointer;
+    }
+    .ng-ack-btn:active { transform: scale(0.97); }
+
     .status-banner {
       padding: 13px; border-radius: 10px; text-align: center; font-size: 19px; font-weight: 800;
       background: var(--card); border: 1px solid #334155;
     }
     .status-banner.ok { background: var(--ok); color: #fff; }
-    .status-banner.ng { background: var(--ng); color: #fff; animation: blink 0.6s infinite alternate; }
+    .status-banner.ng { background: var(--ng); color: #fff; }
     .status-banner.busy { background: #854d0e; color: #fef08a; }
-    @keyframes blink { from { opacity: 1; } to { opacity: 0.7; } }
 
     .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
     .stat-box { background: var(--card); padding: 7px 4px; border-radius: 8px; text-align: center; }
@@ -106,10 +131,20 @@
 </head>
 <body>
 
+<!-- NG 발생 시 풀스크린 강제 경보 및 인터록 잠금 화면 -->
+<div class="ng-lock-overlay" id="ngLockOverlay">
+  <div class="ng-lock-title">⚠️ 불량 (NG) 발생</div>
+  <div class="ng-lock-detail" id="ngLockDetailText">[2번] 화스너 누락!</div>
+  <div class="ng-lock-sub">
+    적재 금지! 누락된 화스너를 조립한 후<br>아래 버튼을 눌러 재검사하세요.
+  </div>
+  <button class="ng-ack-btn" onclick="acknowledgeNgLock()">✔ 불량 확인 및 해제 (재검사)</button>
+</div>
+
 <header>
-  <div class="brand">PLAKOR VISION v2.3</div>
+  <div class="brand">PLAKOR VISION v2.5</div>
   <div style="display:flex; gap:5px; align-items:center;">
-    <button class="btn btn-gray" id="btnMaskToggle" style="padding:3px 7px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터확인</button>
+    <button class="btn btn-gray" id="btnMaskToggle" style="padding:3px 7px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터</button>
     <button class="btn btn-gray" style="padding:3px 7px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
     <div class="db-badge" id="dbStatus">DB 준비</div>
   </div>
@@ -239,7 +274,15 @@
       <input type="range" id="cfgTolerance" min="1.0" max="2.0" step="0.1" value="1.3"
              oninput="document.getElementById('lblTolerance').innerText=this.value" />
 
-      <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+      <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+        <label style="margin:0;">NG 발생 시 화면 잠금 + 반복 경보음 사용</label>
+        <input type="checkbox" id="cfgNgLock" checked style="width:22px; height:22px;" />
+      </div>
+
+      <div class="btn-row" style="margin-top:4px;">
+        <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+        <button class="btn btn-ng" onclick="testNgAlarmSound()">🔊 NG 경보음 테스트</button>
+      </div>
     </div>
 
     <div class="card" style="flex:1; overflow-y:auto;">
@@ -272,7 +315,7 @@
   let currentFacing = 'environment';
   let cameraReady = false;
   let testStaticImage = null;
-  let showColorMask = false; // 색상 필터 디버그 마스크 표시 여부
+  let showColorMask = false;
 
   let editingItemId = null;
   let masterSnapshot = null;
@@ -285,9 +328,11 @@
   let prevFrameGray = null;
   let stillStartTime = 0;
   let lastJudgment = null;
+  let isNgLocked = false;
+  let alarmInterval = null;
+  let sharedAudioCtx = null;
 
-  // 균형 잡힌 기본값: 최소 35px, 탐색 여유 1.3배
-  let config = { delay: 0.5, minPx: 35, tolerance: 1.3 };
+  let config = { delay: 0.5, minPx: 35, tolerance: 1.3, ngLock: true };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
@@ -300,11 +345,23 @@
     requestAnimationFrame(mainLoop);
   };
 
+  document.addEventListener('touchstart', initAudioContext, { once: true });
+  document.addEventListener('click', initAudioContext, { once: true });
+
+  function initAudioContext() {
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      sharedAudioCtx.resume();
+    }
+  }
+
   function toggleColorMaskDebug() {
     showColorMask = !showColorMask;
     const btn = document.getElementById('btnMaskToggle');
     btn.style.background = showColorMask ? '#16a34a' : '#475569';
-    btn.innerText = showColorMask ? '🔍 필터ON' : '🔍 색상필터확인';
+    btn.innerText = showColorMask ? '🔍 필터ON' : '🔍 색상필터';
   }
 
   async function startCamera() {
@@ -738,9 +795,6 @@
     }
   }
 
-  // ==========================================
-  // 정밀 색상 판정 (고채도 플라스틱 화스너 전용 HSV + RGB 채널 대비 필터)
-  // ==========================================
   function rgbToHsv(r, g, b) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
@@ -757,8 +811,6 @@
   function matchTargetColor(r, g, b, targetColors) {
     const [h, s, v] = rgbToHsv(r, g, b);
     for (const c of targetColors) {
-      // 노란색 화스너: 고채도(S>=52) + 충분한 명도(V>=50) + R,G 채널이 B 채널보다 뚜렷하게 높음
-      // (회색 바닥, 베이지 책상, 조명 반사된 검은 사출물 오검출 완벽 차단)
       if (c === 'yellow') {
         if (h >= 38 && h <= 65 && s >= 52 && v >= 50 && (r - b) > 65 && (g - b) > 55) return 'yellow';
       }
@@ -794,7 +846,7 @@
       renderRegisterCanvas();
     } else if (document.getElementById('tab-inspect').classList.contains('active')) {
       drawInspectionScreen();
-      if (activeItem && cameraReady && !testStaticImage) {
+      if (activeItem && cameraReady && !testStaticImage && !isNgLocked) {
         processAutoTrigger();
       }
     }
@@ -833,7 +885,6 @@
       overlayCtx.restore();
     }
 
-    // [색상필터확인] 모드 활성화 시 현재 화면에서 노란색으로 검출되는 픽셀을 형광 연두색으로 시각화
     if (showColorMask && src && activeItem) {
       const mw = 240, mh = 180;
       const frame = captureFrameToProc(mw, mh);
@@ -989,15 +1040,16 @@
     const camBox = document.getElementById('camBox');
 
     if (isAllOk) {
+      stopNgAlarmLoop();
       camBox.className = 'cam-wrapper state-ok';
       banner.className = 'status-banner ok';
       banner.innerText = `✔ OK (${detectedCount}/${activeItem.expected_count})`;
-      playBeep(true);
+      playOkChime();
     } else {
       camBox.className = 'cam-wrapper state-ng';
       banner.className = 'status-banner ng';
       banner.innerText = `✖ NG - [${missing.join(', ')}번] 화스너 누락!`;
-      playBeep(false);
+      triggerNgAlarmAndLock(missing);
     }
 
     const nowStr = new Date().toLocaleString('sv-SE');
@@ -1008,24 +1060,85 @@
     await updateTodayStats();
   }
 
-  function playBeep(isOk) {
+  // ==========================================
+  // 현장 소음 돌파형 사운드 & NG 인터록 잠금 (진동 없음)
+  // ==========================================
+  function playOkChime() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      initAudioContext();
+      const ctx = sharedAudioCtx;
+      const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
+      osc.type = 'sine';
       osc.connect(gain); gain.connect(ctx.destination);
-      gain.gain.value = 0.8;
-      if (isOk) {
-        osc.frequency.setValueAtTime(880, ctx.currentTime);
-        osc.frequency.setValueAtTime(1174, ctx.currentTime + 0.1);
-        osc.start(); osc.stop(ctx.currentTime + 0.22);
-      } else {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(320, ctx.currentTime);
-        osc.frequency.setValueAtTime(240, ctx.currentTime + 0.2);
-        osc.start(); osc.stop(ctx.currentTime + 0.5);
-      }
+      gain.gain.setValueAtTime(0.7, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.25);
+      osc.frequency.setValueAtTime(1046.5, now);
+      osc.frequency.setValueAtTime(1318.5, now + 0.1);
+      osc.start(now);
+      osc.stop(now + 0.26);
     } catch (e) {}
+  }
+
+  function playPiercingNgBurst() {
+    try {
+      initAudioContext();
+      const ctx = sharedAudioCtx;
+      const now = ctx.currentTime;
+
+      const beeps = [0, 0.14, 0.28];
+      beeps.forEach(offset => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(2850, now + offset);
+        gain.gain.setValueAtTime(1.0, now + offset);
+        gain.gain.setValueAtTime(0.001, now + offset + 0.09);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + 0.095);
+      });
+    } catch (e) {}
+  }
+
+  function triggerNgAlarmAndLock(missingList) {
+    playPiercingNgBurst();
+
+    if (config.ngLock) {
+      isNgLocked = true;
+      document.getElementById('ngLockDetailText').innerText = `[${missingList.join(', ')}번] 화스너 누락!`;
+      document.getElementById('ngLockOverlay').classList.add('show');
+
+      if (alarmInterval) clearInterval(alarmInterval);
+      alarmInterval = setInterval(() => {
+        if (isNgLocked) playPiercingNgBurst();
+      }, 1400);
+    }
+  }
+
+  function stopNgAlarmLoop() {
+    isNgLocked = false;
+    if (alarmInterval) {
+      clearInterval(alarmInterval);
+      alarmInterval = null;
+    }
+    document.getElementById('ngLockOverlay').classList.remove('show');
+  }
+
+  function acknowledgeNgLock() {
+    stopNgAlarmLoop();
+    machineState = 'BUSY';
+    stillStartTime = performance.now();
+    const banner = document.getElementById('statusBanner');
+    banner.className = 'status-banner busy';
+    banner.innerText = '누락 화스너 조립 후 손을 떼면 재판정합니다...';
+  }
+
+  function testNgAlarmSound() {
+    playPiercingNgBurst();
   }
 
   async function updateTodayStats() {
@@ -1111,6 +1224,7 @@
   }
 
   function switchTab(tabName, btnEl) {
+    stopNgAlarmLoop();
     document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + tabName).classList.add('active');
@@ -1122,7 +1236,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_3') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_5') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgDelay').value = config.delay;
     document.getElementById('lblDelay').innerText = config.delay;
@@ -1130,14 +1244,16 @@
     document.getElementById('lblMinPx').innerText = config.minPx;
     document.getElementById('cfgTolerance').value = config.tolerance;
     document.getElementById('lblTolerance').innerText = config.tolerance;
+    document.getElementById('cfgNgLock').checked = config.ngLock !== false;
   }
 
   function saveSettings() {
     config.delay = parseFloat(document.getElementById('cfgDelay').value);
     config.minPx = parseInt(document.getElementById('cfgMinPx').value);
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
-    localStorage.setItem('plakor_cfg_v2_3', JSON.stringify(config));
-    alert('검사 감도 설정이 저장되었습니다.');
+    config.ngLock = document.getElementById('cfgNgLock').checked;
+    localStorage.setItem('plakor_cfg_v2_5', JSON.stringify(config));
+    alert('검사 감도 및 경보 설정이 저장되었습니다.');
   }
 </script>
 </body>
