@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 범용 누락방지 비전검사기 v2.6</title>
+  <title>PLAKOR 범용 누락방지 비전검사기 v2.7</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -32,6 +32,17 @@
     .cam-wrapper.state-busy { border-color: var(--warn); }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     #overlayCanvas, #regCanvas { background: transparent !important; pointer-events: none; }
+
+    /* 정위치 안착 진행 게이지 바 */
+    .settle-bar-wrap {
+      position: absolute; bottom: 0; left: 0; width: 100%; height: 8px;
+      background: rgba(15, 23, 42, 0.8); z-index: 5; display: none;
+    }
+    .settle-bar-wrap.show { display: block; }
+    .settle-bar-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #eab308, #22c55e);
+      transition: width 0.08s linear;
+    }
 
     .cam-fallback-overlay {
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
@@ -67,7 +78,7 @@
     .ng-ack-btn:active { transform: scale(0.97); }
 
     .status-banner {
-      padding: 13px; border-radius: 10px; text-align: center; font-size: 19px; font-weight: 800;
+      padding: 13px; border-radius: 10px; text-align: center; font-size: 18px; font-weight: 800;
       background: var(--card); border: 1px solid #334155;
     }
     .status-banner.ok { background: var(--ok); color: #fff; }
@@ -142,7 +153,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v2.6</div>
+  <div class="brand">PLAKOR VISION v2.7</div>
   <div style="display:flex; gap:5px; align-items:center;">
     <button class="btn btn-gray" id="btnMaskToggle" style="padding:3px 7px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터</button>
     <button class="btn btn-gray" style="padding:3px 7px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
@@ -169,6 +180,11 @@
       <video id="video" autoplay playsinline muted></video>
       <canvas id="overlayCanvas"></canvas>
 
+      <!-- 정위치 안정화 진행 바 -->
+      <div class="settle-bar-wrap" id="settleBarWrap">
+        <div class="settle-bar-fill" id="settleBarFill"></div>
+      </div>
+
       <div class="cam-fallback-overlay" id="camFallback">
         <div style="font-size:15px; font-weight:bold; color:#facc15;" id="camErrMsg">카메라 영상을 불러오는 중입니다...</div>
         <div style="font-size:12px; color:#cbd5e1;">카메라가 없거나 권한이 차단된 경우 아래 버튼을 눌러주세요.</div>
@@ -180,7 +196,7 @@
       </div>
     </div>
 
-    <div class="status-banner" id="statusBanner">품목을 선택하고 지그에 제품을 올리세요</div>
+    <div class="status-banner" id="statusBanner">품목을 선택하고 지그에 제품을 정위치하세요</div>
   </section>
 
   <!-- 2. [품목(마스터) 등록 / 수정] 탭 -->
@@ -263,9 +279,13 @@
   <!-- 4. [환경 설정 / 품목 관리] 탭 -->
   <section id="tab-settings" class="tab-page">
     <div class="card">
-      <label>무터치 자동 촬영 지연시간 (초): <span id="lblDelay">0.5</span>초</label>
-      <input type="range" id="cfgDelay" min="0.2" max="2.0" step="0.1" value="0.5"
+      <label>정위치 안정화 대기시간 (손을 뗀 후 검사 시작까지, 기본 1.0초): <span id="lblDelay">1.0</span>초</label>
+      <input type="range" id="cfgDelay" min="0.4" max="3.0" step="0.1" value="1.0"
              oninput="document.getElementById('lblDelay').innerText=this.value" />
+
+      <label>NG 확정 전 정위치 재확인 유예시간 (이동 중 오경보 방지, 기본 1.2초): <span id="lblGrace">1.2</span>초</label>
+      <input type="range" id="cfgGrace" min="0.0" max="3.0" step="0.2" value="1.2"
+             oninput="document.getElementById('lblGrace').innerText=this.value" />
 
       <label>화스너/볼트 검출 기준 픽셀 수 (높을수록 엄격함, 기본 35px): <span id="lblMinPx">35</span>px</label>
       <input type="range" id="cfgMinPx" min="10" max="300" step="5" value="35"
@@ -325,15 +345,17 @@
   let defaultRadius = 0.055;
   let regRenderBox = { x: 0, y: 0, w: 0, h: 0 };
 
+  // 상태 머신: EMPTY -> SETTLING -> VERIFYING_NG -> JUDGED
   let machineState = 'EMPTY';
   let prevFrameGray = null;
   let stillStartTime = 0;
+  let ngGraceStartTime = 0;
   let lastJudgment = null;
   let isNgLocked = false;
   let alarmInterval = null;
   let sharedAudioCtx = null;
 
-  let config = { delay: 0.5, minPx: 35, tolerance: 1.3, ngLock: true };
+  let config = { delay: 1.0, grace: 1.2, minPx: 35, tolerance: 1.3, ngLock: true };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
@@ -418,7 +440,7 @@
       img.onload = () => {
         testStaticImage = img;
         document.getElementById('camFallback').classList.remove('show');
-        runFastenerInspection();
+        runFastenerInspection(true);
       };
       img.src = e.target.result;
     };
@@ -819,7 +841,6 @@
         if (h >= 38 && h <= 65 && s >= 52 && v >= 50 && (r - b) > 65 && (g - b) > 55) return 'yellow';
       }
       if (c === 'black') {
-        // 검은색 볼트/클립류: 명도(V)가 32% 이하이고 RGB 각 채널이 모두 82 이하인 짙은 흑색 픽셀 검출
         if (v <= 32 && r <= 82 && g <= 82 && b <= 82) return 'black';
       }
       if (c === 'blue') {
@@ -939,6 +960,9 @@
     });
   }
 
+  // ==========================================
+  // 정위치 안착 감지 + OK 즉시 통과 / NG 유예 재확인 로직
+  // ==========================================
   function processAutoTrigger() {
     const w = 160, h = 120;
     const frame = captureFrameToProc(w, h);
@@ -951,54 +975,103 @@
       const lum = (frame.data[idx] * 0.299 + frame.data[idx+1] * 0.587 + frame.data[idx+2] * 0.114) | 0;
       gray[i] = lum;
       const x = i % w, y = (i / w) | 0;
-      if (x > w * 0.15 && x < w * 0.85 && y > h * 0.15 && y < h * 0.85 && lum < 95) {
+      if (x > w * 0.12 && x < w * 0.88 && y > h * 0.12 && y < h * 0.88 && lum < 95) {
         darkObjectPixels++;
       }
     }
 
-    const hasProduct = darkObjectPixels > (w * h * 0.06);
+    // 전체 영역의 12% 이상 제품 윤곽이 들어와야 제품 진입으로 인정 (손 그림자만으로는 미작동)
+    const hasProduct = darkObjectPixels > (w * h * 0.12);
 
     let motionPixels = 0;
     if (prevFrameGray) {
       for (let i = 0; i < w * h; i += 2) {
-        if (Math.abs(gray[i] - prevFrameGray[i]) > 25) motionPixels++;
+        if (Math.abs(gray[i] - prevFrameGray[i]) > 22) motionPixels++;
       }
     }
     prevFrameGray = gray;
-    const isMoving = motionPixels > (w * h * 0.015);
+    // 민감한 움직임 감지(0.8% 이상 변화 시 이동 중으로 판정하여 이동 도중 조기 검사 차단)
+    const isMoving = motionPixels > (w * h * 0.008);
 
     const banner = document.getElementById('statusBanner');
     const camBox = document.getElementById('camBox');
+    const barWrap = document.getElementById('settleBarWrap');
+    const barFill = document.getElementById('settleBarFill');
 
     if (!hasProduct) {
       machineState = 'EMPTY';
       lastJudgment = null;
+      barWrap.classList.remove('show');
+      barFill.style.width = '0%';
       camBox.className = 'cam-wrapper';
       banner.className = 'status-banner';
-      banner.innerText = '지그에 제품을 올려주세요';
+      banner.innerText = '지그에 제품을 정위치해 주세요';
       return;
     }
 
     if (machineState === 'EMPTY') {
-      machineState = 'BUSY';
+      machineState = 'SETTLING';
       stillStartTime = performance.now();
     }
 
-    if (machineState === 'BUSY') {
+    if (machineState === 'SETTLING') {
       camBox.className = 'cam-wrapper state-busy';
       banner.className = 'status-banner busy';
+      barWrap.classList.add('show');
+
       if (isMoving) {
         stillStartTime = performance.now();
-        banner.innerText = '손을 떼면 자동 판정합니다...';
+        barFill.style.width = '0%';
+        banner.innerText = '제품 이동 중... 정위치 후 손을 떼세요';
       } else {
         const elapsed = (performance.now() - stillStartTime) / 1000;
+        const pct = Math.min(100, Math.round((elapsed / config.delay) * 100));
+        barFill.style.width = pct + '%';
+        banner.innerText = `정위치 안정화 확인 중... (${pct}%)`;
+
         if (elapsed >= config.delay) {
-          runFastenerInspection();
-          machineState = 'JUDGED';
+          barWrap.classList.remove('show');
+          // 1차 검사: OK면 즉시 확정, NG면 유예 모드로 진입
+          const isOkNow = evaluateCurrentFrameOnly();
+          if (isOkNow) {
+            finalizeInspectionResult(true);
+            machineState = 'JUDGED';
+          } else {
+            machineState = 'VERIFYING_NG';
+            ngGraceStartTime = performance.now();
+          }
         }
       }
+    } else if (machineState === 'VERIFYING_NG') {
+      // 정위치로 밀어 넣는 도중 일시적으로 안 잡힌 경우 유예 시간 동안 재스캔
+      camBox.className = 'cam-wrapper state-busy';
+      banner.className = 'status-banner busy';
+
+      if (isMoving) {
+        // 작업자가 위치를 다시 잡고 있다면 안정화 단계로 되돌림
+        machineState = 'SETTLING';
+        stillStartTime = performance.now();
+        return;
+      }
+
+      const isOkNow = evaluateCurrentFrameOnly();
+      if (isOkNow) {
+        // 유예 시간 내 정위치 안착 확인 시 즉시 OK 확정!
+        finalizeInspectionResult(true);
+        machineState = 'JUDGED';
+        return;
+      }
+
+      const graceElapsed = (performance.now() - ngGraceStartTime) / 1000;
+      const remain = Math.max(0, config.grace - graceElapsed).toFixed(1);
+      banner.innerText = `정위치 재확인 중... (${remain}초 후 불량 확정)`;
+
+      if (graceElapsed >= config.grace) {
+        finalizeInspectionResult(false);
+        machineState = 'JUDGED';
+      }
     } else if (machineState === 'JUDGED' && lastJudgment && !lastJudgment.ok && isMoving) {
-      machineState = 'BUSY';
+      machineState = 'SETTLING';
       stillStartTime = performance.now();
     }
   }
@@ -1006,14 +1079,15 @@
   function manualInspect() {
     if (!activeItem) return alert('품목을 먼저 선택하세요.');
     if (!getActiveSource()) return alert('카메라가 연결되지 않았습니다.');
-    runFastenerInspection();
+    runFastenerInspection(true);
     machineState = 'JUDGED';
   }
 
-  async function runFastenerInspection() {
+  // 현재 프레임 분석만 수행하고 lastJudgment 갱신 (알람/DB 저장 전 사전 평가용)
+  function evaluateCurrentFrameOnly() {
     const w = 480, h = 360;
     const frame = captureFrameToProc(w, h);
-    if (!frame) return;
+    if (!frame) return false;
     const data = frame.data;
     const missing = [];
     const pointStatus = [];
@@ -1041,8 +1115,19 @@
     });
 
     const isAllOk = missing.length === 0;
-    const detectedCount = activeItem.expected_count - missing.length;
     lastJudgment = { ok: isAllOk, missing, pointStatus, matchedCounts };
+    return isAllOk;
+  }
+
+  async function runFastenerInspection(immediate = false) {
+    const isAllOk = evaluateCurrentFrameOnly();
+    await finalizeInspectionResult(isAllOk);
+  }
+
+  async function finalizeInspectionResult(isAllOk) {
+    if (!lastJudgment || !activeItem) return;
+    const missing = lastJudgment.missing;
+    const detectedCount = activeItem.expected_count - missing.length;
 
     const banner = document.getElementById('statusBanner');
     const camBox = document.getElementById('camBox');
@@ -1068,9 +1153,6 @@
     await updateTodayStats();
   }
 
-  // ==========================================
-  // 현장 소음 돌파형 사운드 & NG 인터록 잠금 (진동 없음)
-  // ==========================================
   function playOkChime() {
     try {
       initAudioContext();
@@ -1138,11 +1220,11 @@
 
   function acknowledgeNgLock() {
     stopNgAlarmLoop();
-    machineState = 'BUSY';
+    machineState = 'SETTLING';
     stillStartTime = performance.now();
     const banner = document.getElementById('statusBanner');
     banner.className = 'status-banner busy';
-    banner.innerText = '누락 부품 조립 후 손을 떼면 재판정합니다...';
+    banner.innerText = '누락 부품 조립 및 정위치 후 손을 떼면 재판정합니다...';
   }
 
   function testNgAlarmSound() {
@@ -1244,10 +1326,12 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_6') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v2_7') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgDelay').value = config.delay;
     document.getElementById('lblDelay').innerText = config.delay;
+    document.getElementById('cfgGrace').value = config.grace !== undefined ? config.grace : 1.2;
+    document.getElementById('lblGrace').innerText = document.getElementById('cfgGrace').value;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
     document.getElementById('cfgTolerance').value = config.tolerance;
@@ -1257,11 +1341,12 @@
 
   function saveSettings() {
     config.delay = parseFloat(document.getElementById('cfgDelay').value);
+    config.grace = parseFloat(document.getElementById('cfgGrace').value);
     config.minPx = parseInt(document.getElementById('cfgMinPx').value);
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
-    localStorage.setItem('plakor_cfg_v2_6', JSON.stringify(config));
-    alert('검사 감도 및 경보 설정이 저장되었습니다.');
+    localStorage.setItem('plakor_cfg_v2_7', JSON.stringify(config));
+    alert('정위치 대기 및 검사 감도 설정이 저장되었습니다.');
   }
 </script>
 </body>
