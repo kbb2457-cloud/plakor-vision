@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PLAKOR 비전검사기 v3.0 (블루투스 리모컨 & 모니터 전용)</title>
+  <title>PLAKOR 비전검사기 v3.1 (가로 와이드 모니터 전용)</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -13,85 +13,70 @@
     body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
     
     header {
-      background: #020617; padding: 8px 14px; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid #334155; flex-shrink: 0;
+      background: #020617; padding: 6px 14px; display: flex; justify-content: space-between; align-items: center;
+      border-bottom: 1px solid #334155; flex-shrink: 0; height: 42px;
     }
-    .brand { font-weight: 800; font-size: 16px; color: #38bdf8; letter-spacing: 0.5px; }
+    .brand { font-weight: 800; font-size: 15px; color: #38bdf8; letter-spacing: 0.5px; }
     .header-right { display: flex; gap: 6px; align-items: center; }
     .remote-badge {
-      font-size: 11px; background: #1e293b; padding: 4px 9px; border-radius: 12px;
+      font-size: 11px; background: #1e293b; padding: 3px 9px; border-radius: 12px;
       color: #cbd5e1; border: 1px solid #475569; transition: all 0.15s; font-weight: bold;
     }
     .remote-badge.pulse {
       background: #0284c7; color: #fff; border-color: #38bdf8; transform: scale(1.06);
     }
-    .db-badge { font-size: 11px; background: #1e293b; padding: 4px 8px; border-radius: 12px; color: #4ade80; border: 1px solid #334155; }
+    .db-badge { font-size: 11px; background: #1e293b; padding: 3px 8px; border-radius: 12px; color: #4ade80; border: 1px solid #334155; }
 
-    main { flex: 1; overflow: hidden; padding: 10px; display: flex; flex-direction: column; position: relative; }
-    .tab-page { display: none; flex-direction: column; height: 100%; gap: 8px; overflow-y: auto; }
+    main { flex: 1; overflow: hidden; padding: 8px; display: flex; flex-direction: column; position: relative; min-height: 0; }
+    .tab-page { display: none; flex-direction: column; height: 100%; gap: 8px; overflow-y: auto; min-height: 0; }
     .tab-page.active { display: flex; }
 
     /* ============================================================
-       모니터 가로(Landscape) / 와이드 화면 분할 전광판 레이아웃
+       가로 와이드(Landscape) 2단 분할 레이아웃 (검사 & 품목등록 공통)
+       좌측 70%: 초대형 카메라/마스터 지정 영역
+       우측 30%: 조작 패널 및 전광판
        ============================================================ */
-    #tab-inspect.active {
-      display: flex;
-      flex-direction: column;
+    #tab-inspect.active, #tab-register.active {
       overflow: hidden;
     }
-    .inspect-layout {
+    .wide-split {
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       flex: 1;
       gap: 10px;
+      height: 100%;
       min-height: 0;
     }
-    .inspect-left {
-      flex: 1;
+    .split-left {
+      flex: 2.3;
       display: flex;
       flex-direction: column;
-      min-height: 200px;
+      height: 100%;
+      min-width: 0;
+      gap: 6px;
     }
-    .inspect-right {
+    .split-right {
+      flex: 1;
+      min-width: 270px;
+      max-width: 390px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      flex-shrink: 0;
+      justify-content: space-between;
+      height: 100%;
+      gap: 7px;
+      overflow-y: auto;
     }
 
-    @media (min-width: 720px) and (orientation: landscape), (min-width: 820px) {
-      .inspect-layout {
-        flex-direction: row;
-        align-items: stretch;
-      }
-      .inspect-left {
-        flex: 1.55;
-        height: 100%;
-      }
-      .inspect-right {
-        flex: 1;
-        max-width: 440px;
-        justify-content: space-between;
-        height: 100%;
-      }
-      .status-banner {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        font-size: 28px !important;
-        padding: 20px !important;
-      }
-      .trigger-btn-large {
-        padding: 22px !important;
-        font-size: 22px !important;
-      }
+    /* 세로 화면일 때만 위아래 배치로 폴백 */
+    @media (orientation: portrait) and (max-width: 650px) {
+      .wide-split { flex-direction: column; }
+      .split-left { flex: 1.4; height: auto; }
+      .split-right { flex: 1; max-width: 100%; height: auto; }
     }
 
     .cam-wrapper {
       position: relative; width: 100%; height: 100%; flex: 1; background: #000; border-radius: 12px; overflow: hidden;
-      border: 4px solid #334155; transition: border-color 0.2s; min-height: 200px; touch-action: none;
+      border: 3px solid #334155; transition: border-color 0.2s; min-height: 180px; touch-action: none;
     }
     .cam-wrapper.state-ok { border-color: var(--ok); box-shadow: 0 0 24px rgba(22,163,74,0.65); }
     .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 28px rgba(220,38,38,0.9); }
@@ -105,12 +90,12 @@
     }
     .cam-fallback-overlay.show { display: flex; }
 
-    /* NG 발생 시 풀스크린 강제 경보 오버레이 (모니터 대형 시인성 + 리모컨/터치 해제) */
+    /* NG 발생 시 풀스크린 강제 경보 오버레이 */
     .ng-lock-overlay {
       position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
       background: rgba(185, 28, 28, 0.95); z-index: 9999;
       display: none; flex-direction: column; align-items: center; justify-content: center;
-      padding: 24px; text-align: center; gap: 20px;
+      padding: 24px; text-align: center; gap: 18px;
       animation: alarmFlash 0.45s infinite alternate;
     }
     .ng-lock-overlay.show { display: flex; }
@@ -118,39 +103,39 @@
       from { background: rgba(185, 28, 28, 0.96); }
       to { background: rgba(239, 68, 68, 0.84); }
     }
-    .ng-lock-title { font-size: clamp(38px, 6vw, 64px); font-weight: 900; color: #fff; text-shadow: 0 4px 14px rgba(0,0,0,0.6); }
+    .ng-lock-title { font-size: clamp(36px, 5vw, 60px); font-weight: 900; color: #fff; text-shadow: 0 4px 14px rgba(0,0,0,0.6); }
     .ng-lock-detail {
-      font-size: clamp(24px, 4vw, 42px); font-weight: 900; color: #fef08a; background: rgba(0,0,0,0.5);
-      padding: 16px 28px; border-radius: 14px; border: 3px solid #facc15;
+      font-size: clamp(22px, 3.5vw, 40px); font-weight: 900; color: #fef08a; background: rgba(0,0,0,0.5);
+      padding: 14px 26px; border-radius: 14px; border: 3px solid #facc15;
     }
-    .ng-lock-sub { font-size: clamp(16px, 2.2vw, 24px); color: #fff; font-weight: bold; line-height: 1.5; }
+    .ng-lock-sub { font-size: clamp(15px, 2vw, 22px); color: #fff; font-weight: bold; line-height: 1.45; }
     .ng-ack-btn {
-      width: 100%; max-width: 460px; padding: 22px; font-size: clamp(20px, 2.8vw, 28px); font-weight: 900;
-      background: #ffffff; color: #b91c1c; border: none; border-radius: 16px;
+      width: 100%; max-width: 440px; padding: 18px; font-size: clamp(18px, 2.5vw, 26px); font-weight: 900;
+      background: #ffffff; color: #b91c1c; border: none; border-radius: 14px;
       box-shadow: 0 10px 25px rgba(0,0,0,0.45); cursor: pointer;
     }
-    .ng-ack-btn:active { transform: scale(0.97); }
 
     .status-banner {
-      padding: 14px; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 900;
-      background: var(--card); border: 2px solid #334155; line-height: 1.35;
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 12px; border-radius: 12px; text-align: center; font-size: 22px; font-weight: 900;
+      background: var(--card); border: 2px solid #334155; line-height: 1.35; min-height: 80px;
     }
     .status-banner.ok { background: var(--ok); border-color: #4ade80; color: #fff; }
     .status-banner.ng { background: var(--ng); border-color: #fca5a5; color: #fff; }
 
-    .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
-    .stat-box { background: var(--card); padding: 8px 4px; border-radius: 10px; text-align: center; border: 1px solid #334155; }
-    .stat-box .lbl { font-size: 11px; color: var(--muted); }
-    .stat-box .val { font-size: 18px; font-weight: 900; margin-top: 2px; }
+    .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+    .stat-box { background: var(--card); padding: 6px 2px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
+    .stat-box .lbl { font-size: 10px; color: var(--muted); }
+    .stat-box .val { font-size: 16px; font-weight: 900; margin-top: 1px; }
 
-    .card { background: var(--card); padding: 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 7px; }
-    label { font-size: 12px; color: var(--muted); font-weight: bold; }
+    .card { background: var(--card); padding: 9px; border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 11px; color: var(--muted); font-weight: bold; }
     input, select {
-      width: 100%; padding: 9px; border-radius: 8px; border: 1px solid #475569;
-      background: #0f172a; color: #fff; font-size: 14px;
+      width: 100%; padding: 8px; border-radius: 7px; border: 1px solid #475569;
+      background: #0f172a; color: #fff; font-size: 13px;
     }
     .btn {
-      padding: 10px 8px; border: none; border-radius: 8px; font-size: 13px; font-weight: 700;
+      padding: 9px 8px; border: none; border-radius: 8px; font-size: 12px; font-weight: 700;
       cursor: pointer; color: #fff; background: var(--primary); text-align: center;
     }
     .btn:active { opacity: 0.85; }
@@ -162,26 +147,25 @@
     .btn-row > * { flex: 1; }
 
     .trigger-btn-large {
-      width: 100%; padding: 15px; font-size: 18px; font-weight: 900;
+      width: 100%; padding: 16px; font-size: 18px; font-weight: 900;
       background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
       border: 2px solid #60a5fa; border-radius: 12px; cursor: pointer;
-      box-shadow: 0 4px 12px rgba(37,99,235,0.4);
+      box-shadow: 0 4px 12px rgba(37,99,235,0.4); flex-shrink: 0;
     }
-    .trigger-btn-large:active { transform: scale(0.98); }
 
-    .color-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+    .color-chips { display: flex; gap: 5px; flex-wrap: wrap; }
     .chip {
-      padding: 5px 10px; border-radius: 20px; border: 1px solid #475569; font-size: 12px;
+      padding: 4px 8px; border-radius: 16px; border: 1px solid #475569; font-size: 11px;
       cursor: pointer; user-select: none; background: #0f172a;
     }
     .chip.selected { border-color: #38bdf8; background: #1e3a8a; font-weight: bold; }
 
     .tool-bar {
       display: flex; justify-content: space-between; align-items: center;
-      background: #020617; padding: 6px 10px; border-radius: 8px; border: 1px solid #334155;
+      background: #020617; padding: 5px 10px; border-radius: 8px; border: 1px solid #334155; flex-shrink: 0;
     }
     .radius-ctrl { display: flex; align-items: center; gap: 6px; font-size: 12px; }
-    .radius-ctrl button { width: 28px; height: 28px; border-radius: 6px; border: none; background: #334155; color: #fff; font-weight: bold; font-size: 16px; }
+    .radius-ctrl button { width: 26px; height: 26px; border-radius: 6px; border: none; background: #334155; color: #fff; font-weight: bold; font-size: 15px; }
 
     .log-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
     .log-item {
@@ -192,11 +176,11 @@
 
     nav {
       display: grid; grid-template-columns: repeat(4, 1fr); background: #020617;
-      border-top: 1px solid #334155; height: 56px; flex-shrink: 0;
+      border-top: 1px solid #334155; height: 46px; flex-shrink: 0;
     }
     nav button {
       background: none; border: none; color: var(--muted); font-size: 12px; font-weight: 700;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px;
     }
     nav button.active { color: #38bdf8; background: #0f172a; border-top: 3px solid #38bdf8; }
   </style>
@@ -215,21 +199,21 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v3.0</div>
+  <div class="brand">PLAKOR VISION v3.1 (모니터 와이드)</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
-    <button class="btn btn-gray" id="btnMaskToggle" style="padding:4px 8px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터</button>
-    <button class="btn btn-gray" style="padding:4px 8px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
+    <button class="btn btn-gray" style="padding:3px 8px; font-size:11px;" onclick="forceLandscape()">🖥 가로고정</button>
+    <button class="btn btn-gray" id="btnMaskToggle" style="padding:3px 8px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 색상필터</button>
+    <button class="btn btn-gray" style="padding:3px 8px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
     <div class="db-badge" id="dbStatus">DB 준비</div>
   </div>
 </header>
 
 <main>
-  <!-- 1. [검사 실행] 탭 (모니터 가로 와이드 전광판 + 블루투스 리모컨 트리거) -->
+  <!-- 1. [검사 실행] 탭: 좌측 초대형 카메라 + 우측 전광판 -->
   <section id="tab-inspect" class="tab-page active">
-    <div class="inspect-layout">
-      <!-- 좌측: 실시간 카메라 뷰 -->
-      <div class="inspect-left">
+    <div class="wide-split">
+      <div class="split-left">
         <div class="cam-wrapper" id="camBox">
           <video id="video" autoplay playsinline muted></video>
           <canvas id="overlayCanvas"></canvas>
@@ -246,11 +230,10 @@
         </div>
       </div>
 
-      <!-- 우측: 품목 선택 + 대형 판정 전광판 + 리모컨/수동 검사 버튼 -->
-      <div class="inspect-right">
+      <div class="split-right">
         <div>
-          <label style="display:block; margin-bottom:4px;">검사 품목 선택</label>
-          <select id="activeItemSelect" style="font-size:15px; font-weight:bold;" onchange="selectActiveItem()"></select>
+          <label style="display:block; margin-bottom:3px;">검사 품목 선택</label>
+          <select id="activeItemSelect" style="font-size:14px; font-weight:bold;" onchange="selectActiveItem()"></select>
         </div>
 
         <div class="stat-row">
@@ -271,61 +254,65 @@
     </div>
   </section>
 
-  <!-- 2. [품목(마스터) 등록 / 수정] 탭 -->
+  <!-- 2. [품목(마스터) 등록 / 수정] 탭: 좌측 초대형 마스터 이미지 지정 + 우측 입력 패널 -->
   <section id="tab-register" class="tab-page">
-    <div class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <span style="font-size:13px; font-weight:800; color:#38bdf8;" id="regModeBadge">신규 마스터 등록 모드</span>
-        <button class="btn btn-gray" style="padding:4px 10px; font-size:11px;" onclick="resetRegisterForm()">+ 신규 초기화</button>
-      </div>
-
-      <div class="btn-row">
-        <div>
-          <label>금형 / 차종명</label>
-          <input type="text" id="regMold" placeholder="예: ZN 범퍼 브라켓" />
+    <div class="wide-split">
+      <div class="split-left">
+        <div class="tool-bar">
+          <span style="font-size:12px; color:#38bdf8; font-weight:bold;" id="regGuideText">1) 우측에서 촬영/업로드 후 화면을 터치해 화스너 위치 지정</span>
+          <div class="radius-ctrl">
+            <span>원 크기</span>
+            <button onclick="changeDefaultRadius(-0.01)">-</button>
+            <span id="lblRadius" style="min-width:24px; text-align:center;">중</span>
+            <button onclick="changeDefaultRadius(0.01)">+</button>
+            <button style="width:auto; padding:0 8px; background:#7f1d1d; font-size:11px;" onclick="clearAllPoints()">전체삭제</button>
+          </div>
         </div>
-        <div>
-          <label>품번 (Part No)</label>
-          <input type="text" id="regPartNo" placeholder="예: 86513-XXXXX" />
-        </div>
-      </div>
 
-      <div>
-        <label>검출할 화스너/볼트 색상 (복수 선택 가능)</label>
-        <div class="color-chips" id="colorChips" style="margin-top:4px;">
-          <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노란색</div>
-          <div class="chip" data-color="black" onclick="toggleChip(this)">⚫ 검은색(볼트)</div>
-          <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파란색</div>
-          <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨간색</div>
-          <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
+        <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
+          <canvas id="regCanvas"></canvas>
         </div>
       </div>
 
-      <div class="btn-row">
-        <button class="btn btn-primary" id="btnCaptureMaster" onclick="captureOrRetakeMaster()">📷 마스터 사진 촬영 (리모컨)</button>
-        <button class="btn btn-warn" onclick="document.getElementById('uploadMasterInput').click()">📁 갤러리 사진 업로드</button>
-        <input type="file" id="uploadMasterInput" accept="image/*" style="display:none;" onchange="handleImageUpload(event)" />
+      <div class="split-right">
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:12px; font-weight:800; color:#38bdf8;" id="regModeBadge">신규 마스터 등록</span>
+            <button class="btn btn-gray" style="padding:3px 8px; font-size:11px;" onclick="resetRegisterForm()">+ 신규초기화</button>
+          </div>
+
+          <div>
+            <label>금형 / 차종명</label>
+            <input type="text" id="regMold" placeholder="예: ZN 범퍼 브라켓" />
+          </div>
+          <div>
+            <label>품번 (Part No)</label>
+            <input type="text" id="regPartNo" placeholder="예: 86513-XXXXX" />
+          </div>
+
+          <div>
+            <label>검출할 화스너/볼트 색상</label>
+            <div class="color-chips" id="colorChips" style="margin-top:3px;">
+              <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노랑</div>
+              <div class="chip" data-color="black" onclick="toggleChip(this)">⚫ 검정(볼트)</div>
+              <div class="chip" data-color="blue" onclick="toggleChip(this)">🔵 파랑</div>
+              <div class="chip" data-color="red" onclick="toggleChip(this)">🔴 빨강</div>
+              <div class="chip" data-color="white" onclick="toggleChip(this)">⚪ 흰색</div>
+            </div>
+          </div>
+
+          <div class="btn-row" style="margin-top:2px;">
+            <button class="btn btn-primary" id="btnCaptureMaster" onclick="captureOrRetakeMaster()">📷 사진 촬영</button>
+            <button class="btn btn-warn" onclick="document.getElementById('uploadMasterInput').click()">📁 사진 업로드</button>
+            <input type="file" id="uploadMasterInput" accept="image/*" style="display:none;" onchange="handleImageUpload(event)" />
+          </div>
+        </div>
+
+        <button class="btn btn-ok" style="font-size:15px; padding:14px; font-weight:900;" onclick="saveMasterItem()">
+          ✔ 마스터 저장 (<span id="pointCountBadge">0</span>개 포인트)
+        </button>
       </div>
     </div>
-
-    <div class="tool-bar">
-      <span style="font-size:12px; color:#cbd5e1;" id="regGuideText">1) 촬영/업로드 후 화스너·볼트 위치를 터치해 지정</span>
-      <div class="radius-ctrl">
-        <span>원 크기</span>
-        <button onclick="changeDefaultRadius(-0.01)">-</button>
-        <span id="lblRadius" style="min-width:26px; text-align:center;">중</span>
-        <button onclick="changeDefaultRadius(0.01)">+</button>
-        <button style="width:auto; padding:0 8px; background:#7f1d1d; font-size:11px;" onclick="clearAllPoints()">전체삭제</button>
-      </div>
-    </div>
-
-    <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
-      <canvas id="regCanvas"></canvas>
-    </div>
-
-    <button class="btn btn-ok" style="font-size:15px; padding:12px;" onclick="saveMasterItem()">
-      ✔ 지정된 위치로 마스터 저장 (<span id="pointCountBadge">0</span>개 포인트)
-    </button>
   </section>
 
   <!-- 3. [기록 확인 / 추출] 탭 -->
@@ -338,10 +325,8 @@
           <option value="NG">불량(NG)만 보기</option>
           <option value="OK">양품(OK)만 보기</option>
         </select>
-      </div>
-      <div class="btn-row">
         <button class="btn btn-ok" onclick="exportCSV()">📊 엑셀(CSV) 내보내기</button>
-        <button class="btn btn-primary" onclick="exportDBFile()">💾 원본 .DB 파일 백업</button>
+        <button class="btn btn-primary" onclick="exportDBFile()">💾 원본 .DB 백업</button>
       </div>
     </div>
 
@@ -350,43 +335,49 @@
 
   <!-- 4. [환경 설정 / 품목 관리] 탭 -->
   <section id="tab-settings" class="tab-page">
-    <div class="card">
-      <label>화스너/볼트 검출 기준 픽셀 수 (높을수록 엄격함, 기본 35px): <span id="lblMinPx">35</span>px</label>
-      <input type="range" id="cfgMinPx" min="10" max="300" step="5" value="35"
-             oninput="document.getElementById('lblMinPx').innerText=this.value" />
+    <div class="wide-split">
+      <div class="split-left" style="overflow-y:auto;">
+        <div class="card">
+          <label>화스너/볼트 검출 기준 픽셀 수 (높을수록 엄격함, 기본 35px): <span id="lblMinPx">35</span>px</label>
+          <input type="range" id="cfgMinPx" min="10" max="300" step="5" value="35"
+                 oninput="document.getElementById('lblMinPx').innerText=this.value" />
 
-      <label>위치 허용 여유 배수 (지정 원 대비 탐색 배수, 기본 1.3배): <span id="lblTolerance">1.3</span>배</label>
-      <input type="range" id="cfgTolerance" min="1.0" max="2.0" step="0.1" value="1.3"
-             oninput="document.getElementById('lblTolerance').innerText=this.value" />
+          <label>위치 허용 여유 배수 (지정 원 대비 탐색 배수, 기본 1.3배): <span id="lblTolerance">1.3</span>배</label>
+          <input type="range" id="cfgTolerance" min="1.0" max="2.0" step="0.1" value="1.3"
+                 oninput="document.getElementById('lblTolerance').innerText=this.value" />
 
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
-        <label style="margin:0;">NG 발생 시 화면 잠금 + 반복 경보음 사용</label>
-        <input type="checkbox" id="cfgNgLock" checked style="width:22px; height:22px;" />
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+            <label style="margin:0;">NG 발생 시 화면 잠금 + 반복 경보음 사용</label>
+            <input type="checkbox" id="cfgNgLock" checked style="width:20px; height:20px;" />
+          </div>
+
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
+            <label style="margin:0;">NG 잠금 상태에서 리모컨 버튼 누르면 즉시 해제 및 재검사</label>
+            <input type="checkbox" id="cfgRemoteUnlock" checked style="width:20px; height:20px;" />
+          </div>
+
+          <div class="btn-row" style="margin-top:4px;">
+            <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+            <button class="btn btn-ng" onclick="testNgAlarmSound()">🔊 모니터 경보음 테스트</button>
+          </div>
+        </div>
       </div>
 
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-top:4px;">
-        <label style="margin:0;">NG 잠금 상태에서 리모컨 버튼 누르면 즉시 해제 및 재검사</label>
-        <input type="checkbox" id="cfgRemoteUnlock" checked style="width:22px; height:22px;" />
+      <div class="split-right" style="max-width:none; flex:1.3;">
+        <div class="card" style="flex:1; overflow-y:auto;">
+          <label>등록된 마스터 품목 목록 (수정 버튼으로 사진 교체 및 위치 재지정)</label>
+          <div id="masterManageList" style="display:flex; flex-direction:column; gap:6px;"></div>
+        </div>
       </div>
-
-      <div class="btn-row" style="margin-top:4px;">
-        <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
-        <button class="btn btn-ng" onclick="testNgAlarmSound()">🔊 모니터 경보음 테스트</button>
-      </div>
-    </div>
-
-    <div class="card" style="flex:1; overflow-y:auto;">
-      <label>등록된 마스터 품목 목록 (수정 버튼으로 사진 교체 및 위치 재지정 가능)</label>
-      <div id="masterManageList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
   </section>
 </main>
 
 <nav>
-  <button class="active" onclick="switchTab('inspect', this)">📷<br>검사 실행</button>
-  <button onclick="switchTab('register', this)">🎯<br>품목 등록</button>
-  <button onclick="switchTab('logs', this)">📋<br>기록 확인</button>
-  <button onclick="switchTab('settings', this)">⚙️<br>품목/설정</button>
+  <button class="active" onclick="switchTab('inspect', this)">📷 검사 실행</button>
+  <button onclick="switchTab('register', this)">🎯 품목 등록</button>
+  <button onclick="switchTab('logs', this)">📋 기록 확인</button>
+  <button onclick="switchTab('settings', this)">⚙️ 품목/설정</button>
 </nav>
 
 <canvas id="procCanvas" style="display:none;"></canvas>
@@ -426,6 +417,7 @@
 
   window.onload = async () => {
     document.getElementById('filterDate').value = new Date().toISOString().slice(0, 10);
+    forceLandscape();
     loadSettings();
     await initDatabase();
     await loadMasterItems();
@@ -433,8 +425,16 @@
     requestAnimationFrame(mainLoop);
   };
 
-  document.addEventListener('touchstart', initAudioContext, { once: true });
-  document.addEventListener('click', initAudioContext, { once: true });
+  async function forceLandscape() {
+    try {
+      if (screen.orientation && screen.orientation.lock) {
+        await screen.orientation.lock('landscape');
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('touchstart', () => { initAudioContext(); forceLandscape(); }, { once: true });
+  document.addEventListener('click', () => { initAudioContext(); forceLandscape(); }, { once: true });
 
   function initAudioContext() {
     if (!sharedAudioCtx) {
@@ -445,11 +445,7 @@
     }
   }
 
-  // ==========================================
-  // 블루투스 촬영 리모컨 입력 감지기 (VolumeUp/Down, Enter, Space, Camera 등)
-  // ==========================================
   window.addEventListener('keydown', (e) => {
-    // 입력창(품번/금형명 타이핑)에 포커스가 있을 때는 일반 키 입력 허용
     const tag = document.activeElement ? document.activeElement.tagName : '';
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -463,7 +459,6 @@
       e.preventDefault();
       e.stopPropagation();
 
-      // 리모컨 버튼 바운싱(0.35초 이내 중복 신호) 방지
       const now = performance.now();
       if (now - lastRemoteTriggerTime < 350) return;
       lastRemoteTriggerTime = now;
@@ -486,7 +481,6 @@
   function handleRemoteButtonPress() {
     initAudioContext();
 
-    // 1. NG 잠금 상태일 때 리모컨 버튼을 누르면 잠금 해제 후 즉시 재검사 실행
     if (isNgLocked) {
       if (config.remoteUnlock) {
         acknowledgeAndReinspect();
@@ -494,13 +488,11 @@
       return;
     }
 
-    // 2. [검사 실행] 탭이 활성화되어 있으면 즉시 판정 실행
     if (document.getElementById('tab-inspect').classList.contains('active')) {
       triggerInspectionAction();
       return;
     }
 
-    // 3. [품목 등록] 탭이 활성화되어 있고 라이브 카메라 상태면 리모컨으로 마스터 사진 촬영
     if (document.getElementById('tab-register').classList.contains('active') && isLivePreview) {
       captureOrRetakeMaster();
     }
@@ -651,14 +643,14 @@
     if (!isLivePreview) {
       isLivePreview = true;
       masterSnapshot = null;
-      document.getElementById('btnCaptureMaster').innerText = '📷 마스터 사진 촬영 (리모컨)';
+      document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
       document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
       document.getElementById('regGuideText').innerText = '카메라로 제품을 맞춘 뒤 촬영 버튼 또는 리모컨을 누르세요.';
       return;
     }
 
     if (!cameraReady || videoEl.readyState < 2) {
-      return alert('카메라가 연결되어 있지 않습니다. [갤러리 사진 업로드]를 이용하거나 상단 [전환]을 눌러주세요.');
+      return alert('카메라가 연결되어 있지 않습니다. [사진 업로드]를 이용하거나 상단 [전환]을 눌러주세요.');
     }
     const snapCanvas = document.createElement('canvas');
     snapCanvas.width = videoEl.videoWidth || 1280;
@@ -688,7 +680,7 @@
 
         masterSnapshot = snapCanvas;
         isLivePreview = false;
-        document.getElementById('btnCaptureMaster').innerText = '🔄 카메라로 다시 촬영';
+        document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
         document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
         document.getElementById('regGuideText').innerText = '업로드 완료! 화스너·볼트 위치를 터치해 지정/수정하세요.';
       };
@@ -719,7 +711,7 @@
       ctx.fillStyle = '#94a3b8';
       ctx.font = '14px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('카메라 대기중 또는 [갤러리 사진 업로드]를 누르세요', cw / 2, ch / 2);
+      ctx.fillText('카메라 대기중 또는 우측 [사진 업로드]를 누르세요', cw / 2, ch / 2);
       return;
     }
 
@@ -758,7 +750,7 @@
 
   function handleRegCanvasTap(e) {
     if (isLivePreview) {
-      alert('먼저 [마스터 사진 촬영] 또는 [갤러리 사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
+      alert('먼저 [사진 촬영] 또는 [사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
       return;
     }
     const rect = e.currentTarget.getBoundingClientRect();
@@ -797,14 +789,14 @@
 
   function resetRegisterForm() {
     editingItemId = null;
-    document.getElementById('regModeBadge').innerText = '신규 마스터 등록 모드';
+    document.getElementById('regModeBadge').innerText = '신규 마스터 등록';
     document.getElementById('regModeBadge').style.color = '#38bdf8';
     document.getElementById('regMold').value = '';
     document.getElementById('regPartNo').value = '';
     tempRois = [];
     isLivePreview = true;
     masterSnapshot = null;
-    document.getElementById('btnCaptureMaster').innerText = '📷 마스터 사진 촬영 (리모컨)';
+    document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
     document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
   }
 
@@ -813,7 +805,7 @@
     if (!item) return;
 
     editingItemId = item.item_id;
-    document.getElementById('regModeBadge').innerText = `수정 모드: ${item.mold_name}`;
+    document.getElementById('regModeBadge').innerText = `수정: ${item.mold_name}`;
     document.getElementById('regModeBadge').style.color = '#facc15';
     document.getElementById('regMold').value = item.mold_name;
     document.getElementById('regPartNo').value = item.part_no;
@@ -947,9 +939,6 @@
     }
   }
 
-  // ==========================================
-  // 색상 판정 (노랑, 검은색 볼트류, 파랑, 빨강, 흰색)
-  // ==========================================
   function rgbToHsv(r, g, b) {
     r /= 255; g /= 255; b /= 255;
     const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
@@ -1086,9 +1075,6 @@
     });
   }
 
-  // ==========================================
-  // 블루투스 리모컨 / 수동 버튼 즉시 판정 실행
-  // ==========================================
   async function triggerInspectionAction() {
     if (!activeItem) {
       alert('먼저 [품목 등록]에서 마스터 품목을 등록해 주세요.');
@@ -1156,9 +1142,6 @@
     await updateTodayStats();
   }
 
-  // ==========================================
-  // HDMI 모니터 오디오 출력 대응 사운드 & NG 인터록 잠금 (진동 없음)
-  // ==========================================
   function playOkChime() {
     try {
       initAudioContext();
@@ -1224,7 +1207,6 @@
     document.getElementById('ngLockOverlay').classList.remove('show');
   }
 
-  // 리모컨 버튼 또는 터치로 불량 해제 즉시 재검사 실행
   function acknowledgeAndReinspect() {
     stopNgAlarmLoop();
     triggerInspectionAction();
@@ -1329,7 +1311,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_0') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_1') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -1344,7 +1326,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v3_0', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v3_1', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
