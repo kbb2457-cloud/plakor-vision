@@ -29,10 +29,11 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: 5. Inject CAMERA Permissions
+      - name: 5. Inject CAMERA Permission & Force Landscape Orientation
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-feature android:name="android.hardware.camera" \/>\n    <application/' "$MANIFEST"
+          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/' "$MANIFEST"
 
       - name: 6. Build Debug APK
         run: |
