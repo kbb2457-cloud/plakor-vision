@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v3.2 (가로 모니터 전용)</title>
+  <title>PLAKOR 비전검사기 v3.3 (카메라 줌 & 고해상도 정밀 판정)</title>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -16,7 +16,6 @@
       display: flex; flex-direction: column; overflow: hidden;
     }
 
-    /* 상단 상태바(노치/시계 영역) 침범 방지 안전 여백 적용 */
     header {
       background: #020617;
       padding: calc(env(safe-area-inset-top, 0px) + 8px) 14px 8px 14px;
@@ -52,7 +51,6 @@
     .tab-page { display: none; flex-direction: column; height: 100%; gap: 8px; overflow-y: auto; min-height: 0; }
     .tab-page.active { display: flex; }
 
-    /* 가로 와이드 2단 분할 레이아웃 */
     #tab-inspect.active, #tab-register.active {
       overflow: hidden;
     }
@@ -65,7 +63,7 @@
       min-height: 0;
     }
     .split-left {
-      flex: 2.2;
+      flex: 2.25;
       display: flex;
       flex-direction: column;
       height: 100%;
@@ -74,8 +72,8 @@
     }
     .split-right {
       flex: 1;
-      min-width: 260px;
-      max-width: 380px;
+      min-width: 265px;
+      max-width: 390px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -92,6 +90,19 @@
     .cam-wrapper.state-ng { border-color: var(--ng); box-shadow: 0 0 28px rgba(220,38,38,0.9); }
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     #overlayCanvas, #regCanvas { background: transparent !important; pointer-events: none; }
+
+    /* 카메라 줌 컨트롤 플로팅 바 */
+    .zoom-bar {
+      display: flex; align-items: center; gap: 8px;
+      background: #020617; padding: 5px 10px; border-radius: 8px; border: 1px solid #334155; flex-shrink: 0;
+    }
+    .zoom-bar span { font-size: 12px; font-weight: bold; color: #38bdf8; white-space: nowrap; }
+    .zoom-bar input[type="range"] { flex: 1; padding: 0; accent-color: #38bdf8; cursor: pointer; }
+    .zoom-preset-btn {
+      padding: 3px 7px; font-size: 11px; font-weight: bold; border-radius: 5px;
+      border: 1px solid #475569; background: #1e293b; color: #f8fafc; cursor: pointer; white-space: nowrap;
+    }
+    .zoom-preset-btn:active { background: #2563eb; }
 
     .cam-fallback-overlay {
       position: absolute; top: 0; left: 0; width: 100%; height: 100%;
@@ -128,7 +139,7 @@
     .status-banner {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
       padding: 10px; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 900;
-      background: var(--card); border: 2px solid #334155; line-height: 1.3; min-height: 68px;
+      background: var(--card); border: 2px solid #334155; line-height: 1.3; min-height: 64px;
     }
     .status-banner.ok { background: var(--ok); border-color: #4ade80; color: #fff; }
     .status-banner.ng { background: var(--ng); border-color: #fca5a5; color: #fff; }
@@ -157,7 +168,7 @@
     .btn-row > * { flex: 1; }
 
     .trigger-btn-large {
-      width: 100%; padding: 14px; font-size: 17px; font-weight: 900;
+      width: 100%; padding: 13px; font-size: 17px; font-weight: 900;
       background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
       border: 2px solid #60a5fa; border-radius: 12px; cursor: pointer;
       box-shadow: 0 4px 12px rgba(37,99,235,0.4); flex-shrink: 0;
@@ -211,7 +222,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v3.2</div>
+  <div class="brand">PLAKOR VISION v3.3</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-gray" id="btnMaskToggle" style="padding:4px 8px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 필터</button>
@@ -225,6 +236,17 @@
   <section id="tab-inspect" class="tab-page active">
     <div class="wide-split">
       <div class="split-left">
+        <!-- 검사 화면 실시간 카메라 줌 조절 바 -->
+        <div class="zoom-bar">
+          <span>🔭 줌 배율: <b id="lblInspectZoom">1.0</b>x</span>
+          <input type="range" id="inspectZoomSlider" min="1.0" max="4.0" step="0.1" value="1.0"
+                 oninput="setCameraZoom(this.value)" />
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1.0x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.5)">1.5x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2.0x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.5)">2.5x</button>
+        </div>
+
         <div class="cam-wrapper" id="camBox">
           <video id="video" autoplay playsinline muted></video>
           <canvas id="overlayCanvas"></canvas>
@@ -243,7 +265,7 @@
 
       <div class="split-right">
         <div>
-          <label style="display:block; margin-bottom:2px;">검사 품목 선택</label>
+          <label style="display:block; margin-bottom:2px;">검사 품목 선택 (품목별 줌 배율 자동 적용)</label>
           <select id="activeItemSelect" style="font-size:14px; font-weight:bold;" onchange="selectActiveItem()"></select>
         </div>
 
@@ -270,7 +292,7 @@
     <div class="wide-split">
       <div class="split-left">
         <div class="tool-bar">
-          <span style="font-size:11px; color:#38bdf8; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="regGuideText">1) 촬영/업로드 후 화스너 위치 터치</span>
+          <span style="font-size:11px; color:#38bdf8; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="regGuideText">1) 줌 조절 후 촬영/업로드 → 위치 터치</span>
           <div class="radius-ctrl">
             <span>원크기</span>
             <button onclick="changeDefaultRadius(-0.01)">-</button>
@@ -278,6 +300,17 @@
             <button onclick="changeDefaultRadius(0.01)">+</button>
             <button style="width:auto; padding:0 7px; background:#7f1d1d; font-size:11px;" onclick="clearAllPoints()">삭제</button>
           </div>
+        </div>
+
+        <!-- 등록 화면에서도 동일하게 줌을 당겨 제품을 크게 맞춘 뒤 촬영 -->
+        <div class="zoom-bar">
+          <span>🔭 촬영 줌: <b id="lblRegZoom">1.0</b>x</span>
+          <input type="range" id="regZoomSlider" min="1.0" max="4.0" step="0.1" value="1.0"
+                 oninput="setCameraZoom(this.value)" />
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1.0x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.5)">1.5x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2.0x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.5)">2.5x</button>
         </div>
 
         <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
@@ -322,7 +355,7 @@
         </div>
 
         <button class="btn btn-ok" style="font-size:14px; padding:12px; font-weight:900;" onclick="saveMasterItem()">
-          ✔ 마스터 저장 (<span id="pointCountBadge">0</span>개 포인트)
+          ✔ 마스터 저장 (<span id="pointCountBadge">0</span>개 · 줌 <span id="saveZoomBadge">1.0</span>x)
         </button>
       </div>
     </div>
@@ -351,8 +384,8 @@
     <div class="wide-split">
       <div class="split-left" style="overflow-y:auto;">
         <div class="card">
-          <label>화스너/볼트 검출 기준 픽셀 수 (기본 35px): <span id="lblMinPx">35</span>px</label>
-          <input type="range" id="cfgMinPx" min="10" max="300" step="5" value="35"
+          <label>화스너/볼트 검출 기준 픽셀 수 (고해상도 960x720 기준, 기본 60px): <span id="lblMinPx">60</span>px</label>
+          <input type="range" id="cfgMinPx" min="15" max="500" step="5" value="60"
                  oninput="document.getElementById('lblMinPx').innerText=this.value" />
 
           <label>위치 허용 여유 배수 (기본 1.3배): <span id="lblTolerance">1.3</span>배</label>
@@ -411,6 +444,10 @@
   let testStaticImage = null;
   let showColorMask = false;
 
+  // 카메라 줌 배율 관리 (하드웨어 광학/센서 줌 + 미지원 기기 디지털 크롭 줌 하이브리드)
+  let currentZoom = 1.0;
+  let hardwareZoomSupported = false;
+
   let editingItemId = null;
   let masterSnapshot = null;
   let isLivePreview = true;
@@ -424,7 +461,8 @@
   let sharedAudioCtx = null;
   let lastRemoteTriggerTime = 0;
 
-  let config = { minPx: 35, tolerance: 1.3, ngLock: true, remoteUnlock: true };
+  // 고해상도 960x720 판정 기준 기본 60px
+  let config = { minPx: 60, tolerance: 1.3, ngLock: true, remoteUnlock: true };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
 
@@ -455,6 +493,55 @@
     }
     if (sharedAudioCtx.state === 'suspended') {
       sharedAudioCtx.resume();
+    }
+  }
+
+  // ==========================================
+  // 카메라 줌 제어 (하드웨어 줌 우선 적용 + 미지원 시 소프트웨어 크롭 줌)
+  // ==========================================
+  async function setCameraZoom(val) {
+    currentZoom = Math.min(4.0, Math.max(1.0, parseFloat(val)));
+    const zStr = currentZoom.toFixed(1);
+
+    document.getElementById('inspectZoomSlider').value = currentZoom;
+    document.getElementById('lblInspectZoom').innerText = zStr;
+    document.getElementById('regZoomSlider').value = currentZoom;
+    document.getElementById('lblRegZoom').innerText = zStr;
+    document.getElementById('saveZoomBadge').innerText = zStr;
+
+    if (videoEl.srcObject) {
+      const track = videoEl.srcObject.getVideoTracks()[0];
+      if (track && track.getCapabilities) {
+        const caps = track.getCapabilities();
+        if (caps.zoom) {
+          hardwareZoomSupported = true;
+          const clampedZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, currentZoom));
+          try {
+            await track.applyConstraints({ advanced: [{ zoom: clampedZoom }] });
+            videoEl.style.transform = 'scale(1)';
+            return;
+          } catch (e) {
+            hardwareZoomSupported = false;
+          }
+        }
+      }
+    }
+    // 하드웨어 줌을 지원하지 않는 기기/웹캠은 화면 중심 기준 디지털 확대
+    hardwareZoomSupported = false;
+    videoEl.style.transformOrigin = 'center center';
+    videoEl.style.transform = `scale(${currentZoom})`;
+  }
+
+  // 소프트웨어 줌 사용 시 판정/촬영 캔버스에도 동일한 중심부 크롭을 적용해 좌표 100% 일치
+  function drawZoomedSourceToContext(ctx, srcEl, srcW, srcH, dstX, dstY, dstW, dstH) {
+    if (!hardwareZoomSupported && currentZoom > 1.0 && srcEl === videoEl) {
+      const cropW = srcW / currentZoom;
+      const cropH = srcH / currentZoom;
+      const sx = (srcW - cropW) / 2;
+      const sy = (srcH - cropH) / 2;
+      ctx.drawImage(srcEl, sx, sy, cropW, cropH, dstX, dstY, dstW, dstH);
+    } else {
+      ctx.drawImage(srcEl, 0, 0, srcW, srcH, dstX, dstY, dstW, dstH);
     }
   }
 
@@ -534,7 +621,7 @@
       let stream = null;
       try {
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: currentFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: currentFacing, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false
         });
       } catch (e1) {
@@ -546,6 +633,8 @@
       cameraReady = true;
       testStaticImage = null;
       fallbackEl.classList.remove('show');
+
+      await setCameraZoom(currentZoom);
 
       if (isNativeCapacitor && window.Capacitor.Plugins.KeepAwake) {
         await window.Capacitor.Plugins.KeepAwake.keepAwake();
@@ -579,19 +668,22 @@
     event.target.value = '';
   }
 
+  // ==========================================
+  // SQLite DB (품목별 줌 배율 zoom_level 컬럼 포함)
+  // ==========================================
   async function initDatabase() {
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v2', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v2' });
+        await sqlite.createConnection({ database: 'fastener_check_v3', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v3' });
         await sqlite.execute({
-          database: 'fastener_check_v2',
+          database: 'fastener_check_v3',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
               mold_name TEXT, part_no TEXT, colors TEXT,
-              expected_count INTEGER, roi_json TEXT, master_img TEXT, created_at TEXT
+              expected_count INTEGER, roi_json TEXT, master_img TEXT, zoom_level REAL DEFAULT 1.0, created_at TEXT
             );
             CREATE TABLE IF NOT EXISTS inspection_logs (
               log_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -612,43 +704,47 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v2', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v3', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
       list.push({
         item_id: Date.now(), mold_name: params[0], part_no: params[1],
-        colors: params[2], expected_count: params[3], roi_json: params[4], master_img: params[5], created_at: params[6]
+        colors: params[2], expected_count: params[3], roi_json: params[4],
+        master_img: params[5], zoom_level: params[6], created_at: params[7]
       });
-      localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
-      const idx = list.findIndex(x => x.item_id === params[6]);
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
+      const idx = list.findIndex(x => x.item_id === params[7]);
       if (idx >= 0) {
-        list[idx] = { ...list[idx], mold_name: params[0], part_no: params[1], colors: params[2], expected_count: params[3], roi_json: params[4], master_img: params[5] };
-        localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
+        list[idx] = {
+          ...list[idx], mold_name: params[0], part_no: params[1], colors: params[2],
+          expected_count: params[3], roi_json: params[4], master_img: params[5], zoom_level: params[6]
+        };
+        localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v2', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v2') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
         result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6]
       });
-      localStorage.setItem('plakor_logs_v2', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v3', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v2', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v3', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v2') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v2') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3') || '[]');
     return [];
   }
 
@@ -658,23 +754,26 @@
       masterSnapshot = null;
       document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
       document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
-      document.getElementById('regGuideText').innerText = '1) 촬영/업로드 후 화스너 위치 터치';
+      document.getElementById('regGuideText').innerText = '1) 줌 조절 후 촬영/업로드 → 위치 터치';
       return;
     }
 
     if (!cameraReady || videoEl.readyState < 2) {
       return alert('카메라가 연결되어 있지 않습니다. [사진 업로드]를 이용하거나 상단 [전환]을 눌러주세요.');
     }
+    const vw = videoEl.videoWidth || 1280;
+    const vh = videoEl.videoHeight || 720;
     const snapCanvas = document.createElement('canvas');
-    snapCanvas.width = videoEl.videoWidth || 1280;
-    snapCanvas.height = videoEl.videoHeight || 720;
-    snapCanvas.getContext('2d').drawImage(videoEl, 0, 0, snapCanvas.width, snapCanvas.height);
+    snapCanvas.width = vw;
+    snapCanvas.height = vh;
+    const sCtx = snapCanvas.getContext('2d');
+    drawZoomedSourceToContext(sCtx, videoEl, vw, vh, 0, 0, vw, vh);
 
     masterSnapshot = snapCanvas;
     isLivePreview = false;
     document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
     document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-    document.getElementById('regGuideText').innerText = '화스너·볼트 위치를 터치해 지정하세요';
+    document.getElementById('regGuideText').innerText = `줌 ${currentZoom.toFixed(1)}x 촬영 완료! 화스너·볼트 위치를 터치하세요`;
   }
 
   function handleImageUpload(event) {
@@ -684,7 +783,7 @@
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const maxW = 1024;
+        const maxW = 1280;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const snapCanvas = document.createElement('canvas');
         snapCanvas.width = Math.round(img.width * scale);
@@ -735,7 +834,11 @@
     const offsetY = (ch - drawH) / 2;
     regRenderBox = { x: offsetX, y: offsetY, w: drawW, h: drawH };
 
-    ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
+    if (isLivePreview) {
+      drawZoomedSourceToContext(ctx, src, srcW, srcH, offsetX, offsetY, drawW, drawH);
+    } else {
+      ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
+    }
 
     tempRois.forEach((pt, idx) => {
       const px = offsetX + pt.nx * drawW;
@@ -813,7 +916,7 @@
     document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
   }
 
-  function editMasterItem(itemId) {
+  async function editMasterItem(itemId) {
     const item = masterItems.find(x => x.item_id === itemId);
     if (!item) return;
 
@@ -822,6 +925,10 @@
     document.getElementById('regModeBadge').style.color = '#facc15';
     document.getElementById('regMold').value = item.mold_name;
     document.getElementById('regPartNo').value = item.part_no;
+
+    if (item.zoom_level) {
+      await setCameraZoom(item.zoom_level);
+    }
 
     const savedColors = item.colors.split(',');
     document.querySelectorAll('#colorChips .chip').forEach(chip => {
@@ -863,26 +970,26 @@
     let imgDataUrl = '';
     if (masterSnapshot) {
       const saveCanvas = document.createElement('canvas');
-      const targetW = 640;
+      const targetW = 720;
       const scale = targetW / masterSnapshot.width;
       saveCanvas.width = targetW;
       saveCanvas.height = Math.round(masterSnapshot.height * scale);
       saveCanvas.getContext('2d').drawImage(masterSnapshot, 0, 0, saveCanvas.width, saveCanvas.height);
-      imgDataUrl = saveCanvas.toDataURL('image/jpeg', 0.75);
+      imgDataUrl = saveCanvas.toDataURL('image/jpeg', 0.78);
     }
 
     if (editingItemId) {
       await dbRun(
-        `UPDATE master_items SET mold_name=?, part_no=?, colors=?, expected_count=?, roi_json=?, master_img=? WHERE item_id=?`,
-        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, editingItemId]
+        `UPDATE master_items SET mold_name=?, part_no=?, colors=?, expected_count=?, roi_json=?, master_img=?, zoom_level=? WHERE item_id=?`,
+        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, currentZoom, editingItemId]
       );
-      alert(`[${mold} / ${partNo}] 마스터 수정 완료 (${tempRois.length}개 위치)`);
+      alert(`[${mold} / ${partNo}] 마스터 수정 완료 (${tempRois.length}개 · 줌 ${currentZoom.toFixed(1)}x)`);
     } else {
       await dbRun(
-        `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, master_img, created_at) VALUES (?,?,?,?,?,?,?)`,
-        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, new Date().toISOString()]
+        `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, master_img, zoom_level, created_at) VALUES (?,?,?,?,?,?,?,?)`,
+        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, currentZoom, new Date().toISOString()]
       );
-      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료 (${tempRois.length}개 위치)`);
+      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료 (${tempRois.length}개 · 줌 ${currentZoom.toFixed(1)}x)`);
     }
 
     const savedId = editingItemId;
@@ -902,9 +1009,10 @@
     sel.innerHTML = ''; manageDiv.innerHTML = '';
 
     masterItems.forEach(item => {
+      const zTxt = item.zoom_level ? ` · 줌 ${Number(item.zoom_level).toFixed(1)}x` : '';
       const opt = document.createElement('option');
       opt.value = item.item_id;
-      opt.innerText = `[${item.mold_name}] ${item.part_no} (${item.expected_count}개)`;
+      opt.innerText = `[${item.mold_name}] ${item.part_no} (${item.expected_count}개${zTxt})`;
       sel.appendChild(opt);
 
       const row = document.createElement('div');
@@ -912,7 +1020,7 @@
       row.innerHTML = `
         <div>
           <div style="font-weight:bold; font-size:14px;">${item.mold_name}</div>
-          <div style="font-size:12px; color:#94a3b8;">${item.part_no} · 지정 포인트 ${item.expected_count}개</div>
+          <div style="font-size:12px; color:#94a3b8;">${item.part_no} · 포인트 ${item.expected_count}개${zTxt}</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button class="btn btn-warn" style="padding:5px 10px; font-size:12px;" onclick="editMasterItem(${item.item_id})">수정</button>
@@ -938,6 +1046,11 @@
       activeItem.rois = JSON.parse(activeItem.roi_json);
       activeItem.colorList = activeItem.colors.split(',');
       document.getElementById('statExpected').innerText = activeItem.expected_count;
+
+      // 품목에 저장된 촬영 줌 배율 자동 복원
+      const savedZoom = activeItem.zoom_level ? Number(activeItem.zoom_level) : 1.0;
+      await setCameraZoom(savedZoom);
+
       lastJudgment = null;
       document.getElementById('camBox').className = 'cam-wrapper';
       const banner = document.getElementById('statusBanner');
@@ -993,11 +1106,12 @@
     return null;
   }
 
-  function captureFrameToProc(w = 480, h = 360) {
+  // 고해상도 960x720 캡처 + 소프트웨어 줌 크롭 반영
+  function captureFrameToProc(w = 960, h = 720) {
     const src = getActiveSource();
     if (!src) return null;
     procCanvas.width = w; procCanvas.height = h;
-    procCtx.drawImage(src.el, 0, 0, w, h);
+    drawZoomedSourceToContext(procCtx, src.el, src.w, src.h, 0, 0, w, h);
     return procCtx.getImageData(0, 0, w, h);
   }
 
@@ -1043,7 +1157,7 @@
     }
 
     if (showColorMask && src && activeItem) {
-      const mw = 240, mh = 180;
+      const mw = 320, mh = 240;
       const frame = captureFrameToProc(mw, mh);
       if (frame) {
         const maskCanvas = document.createElement('canvas');
@@ -1088,6 +1202,9 @@
     });
   }
 
+  // ==========================================
+  // 고해상도(960x720) 정밀 화스너/볼트 판정 실행
+  // ==========================================
   async function triggerInspectionAction() {
     if (!activeItem) {
       alert('먼저 [품목 등록]에서 마스터 품목을 등록해 주세요.');
@@ -1098,7 +1215,7 @@
       return;
     }
 
-    const w = 480, h = 360;
+    const w = 960, h = 720;
     const frame = captureFrameToProc(w, h);
     if (!frame) return;
     const data = frame.data;
@@ -1109,7 +1226,7 @@
     activeItem.rois.forEach((roi, idx) => {
       const cx = (roi.nx * w) | 0;
       const cy = (roi.ny * h) | 0;
-      const rad = Math.max(8, (roi.nr * w * config.tolerance) | 0);
+      const rad = Math.max(12, (roi.nr * w * config.tolerance) | 0);
       let matched = 0;
 
       for (let y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++) {
@@ -1300,11 +1417,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v2SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v3SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v2SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -1324,7 +1441,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_2') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_3') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -1339,7 +1456,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v3_2', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v3_3', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
