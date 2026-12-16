@@ -23,25 +23,41 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: 4. Install dependencies & Add Android Platform
+      - name: 4. Verify Project Files
+        run: |
+          ls -la
+          ls -la www/
+
+      - name: 5. Install Dependencies & Sync Android Platform
         run: |
           npm install --legacy-peer-deps
+          rm -rf android
           npx cap add android
           npx cap sync android
 
-      - name: 5. Inject CAMERA Permission & Force Landscape Orientation
+      - name: 6. Configure CAMERA Permission & Landscape Orientation Safely
         run: |
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i 's/<application/<uses-permission android:name="android.permission.CAMERA" \/>\n    <uses-feature android:name="android.hardware.camera" \/>\n    <application/' "$MANIFEST"
-          sed -i 's/android:name=".MainActivity"/android:name=".MainActivity" android:screenOrientation="landscape"/' "$MANIFEST"
+          python3 -c '
+          path = "android/app/src/main/AndroidManifest.xml"
+          with open(path, "r", encoding="utf-8") as f:
+              xml = f.read()
+          if "android.permission.CAMERA" not in xml:
+              xml = xml.replace("<application", "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n    <application", 1)
+          if "android:screenOrientation" not in xml:
+              xml = xml.replace("android:name=\".MainActivity\"", "android:name=\".MainActivity\"\n            android:screenOrientation=\"landscape\"", 1)
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(xml)
+          print("AndroidManifest.xml updated successfully.")
+          '
+          cat android/app/src/main/AndroidManifest.xml
 
-      - name: 6. Build Debug APK
+      - name: 7. Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
-      - name: 7. Upload Generated APK
+      - name: 8. Upload Generated APK
         uses: actions/upload-artifact@v4
         with:
           name: PLAKOR-Vision-APK
