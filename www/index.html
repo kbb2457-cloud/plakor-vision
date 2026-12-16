@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v3.3 (카메라 줌 & 고해상도 정밀 판정)</title>
+  <title>PLAKOR 비전검사기 v3.4 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
     :root {
       --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8;
@@ -63,7 +65,7 @@
       min-height: 0;
     }
     .split-left {
-      flex: 2.25;
+      flex: 2.2;
       display: flex;
       flex-direction: column;
       height: 100%;
@@ -72,8 +74,8 @@
     }
     .split-right {
       flex: 1;
-      min-width: 265px;
-      max-width: 390px;
+      min-width: 275px;
+      max-width: 400px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
@@ -91,15 +93,15 @@
     video, canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
     #overlayCanvas, #regCanvas { background: transparent !important; pointer-events: none; }
 
-    /* 카메라 줌 컨트롤 플로팅 바 */
+    /* 카메라 8배 줌 컨트롤 바 */
     .zoom-bar {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center; gap: 6px;
       background: #020617; padding: 5px 10px; border-radius: 8px; border: 1px solid #334155; flex-shrink: 0;
     }
     .zoom-bar span { font-size: 12px; font-weight: bold; color: #38bdf8; white-space: nowrap; }
-    .zoom-bar input[type="range"] { flex: 1; padding: 0; accent-color: #38bdf8; cursor: pointer; }
+    .zoom-bar input[type="range"] { flex: 1; padding: 0; accent-color: #38bdf8; cursor: pointer; min-width: 60px; }
     .zoom-preset-btn {
-      padding: 3px 7px; font-size: 11px; font-weight: bold; border-radius: 5px;
+      padding: 3px 6px; font-size: 11px; font-weight: bold; border-radius: 5px;
       border: 1px solid #475569; background: #1e293b; color: #f8fafc; cursor: pointer; white-space: nowrap;
     }
     .zoom-preset-btn:active { background: #2563eb; }
@@ -126,8 +128,8 @@
     }
     .ng-lock-title { font-size: clamp(34px, 5vw, 56px); font-weight: 900; color: #fff; text-shadow: 0 4px 14px rgba(0,0,0,0.6); }
     .ng-lock-detail {
-      font-size: clamp(22px, 3.5vw, 38px); font-weight: 900; color: #fef08a; background: rgba(0,0,0,0.5);
-      padding: 12px 24px; border-radius: 14px; border: 3px solid #facc15;
+      font-size: clamp(20px, 3.2vw, 34px); font-weight: 900; color: #fef08a; background: rgba(0,0,0,0.55);
+      padding: 12px 24px; border-radius: 14px; border: 3px solid #facc15; max-width: 90vw; word-break: break-all;
     }
     .ng-lock-sub { font-size: clamp(14px, 2vw, 20px); color: #fff; font-weight: bold; line-height: 1.45; }
     .ng-ack-btn {
@@ -138,11 +140,18 @@
 
     .status-banner {
       flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 10px; border-radius: 12px; text-align: center; font-size: 20px; font-weight: 900;
+      padding: 10px; border-radius: 12px; text-align: center; font-size: 19px; font-weight: 900;
       background: var(--card); border: 2px solid #334155; line-height: 1.3; min-height: 64px;
+      word-break: break-word;
     }
     .status-banner.ok { background: var(--ok); border-color: #4ade80; color: #fff; }
     .status-banner.ng { background: var(--ng); border-color: #fca5a5; color: #fff; }
+
+    .barcode-compare-box {
+      background: #020617; border: 1px solid #334155; border-radius: 8px; padding: 6px 8px;
+      font-size: 12px; display: none; flex-direction: column; gap: 3px;
+    }
+    .barcode-compare-box.show { display: flex; }
 
     .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
     .stat-box { background: var(--card); padding: 5px 2px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
@@ -172,6 +181,17 @@
       background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff;
       border: 2px solid #60a5fa; border-radius: 12px; cursor: pointer;
       box-shadow: 0 4px 12px rgba(37,99,235,0.4); flex-shrink: 0;
+    }
+
+    .mode-selector {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+    }
+    .mode-btn {
+      padding: 6px 4px; font-size: 11px; font-weight: 800; border-radius: 7px;
+      border: 1px solid #475569; background: #0f172a; color: #94a3b8; cursor: pointer; text-align: center;
+    }
+    .mode-btn.active {
+      border-color: #38bdf8; background: #1e3a8a; color: #fff;
     }
 
     .color-chips { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -212,17 +232,16 @@
 
 <!-- NG 발생 시 풀스크린 강제 경보 및 인터록 잠금 화면 -->
 <div class="ng-lock-overlay" id="ngLockOverlay">
-  <div class="ng-lock-title">⚠️ 불량 (NG) 발생</div>
+  <div class="ng-lock-title" id="ngLockTitle">⚠️ 불량 (NG) 발생</div>
   <div class="ng-lock-detail" id="ngLockDetailText">[2번] 화스너/볼트 누락!</div>
-  <div class="ng-lock-sub">
-    적재 금지! 누락 부품을 조립한 후<br>
-    <strong>블루투스 리모컨 버튼</strong> 또는 아래 버튼을 누르면 즉시 재검사합니다.
+  <div class="ng-lock-sub" id="ngLockSubText">
+    적재 금지! 조치 후 <strong>블루투스 리모컨 버튼</strong> 또는 아래 버튼을 누르면 즉시 재검사합니다.
   </div>
   <button class="ng-ack-btn" onclick="acknowledgeAndReinspect()">📡 리모컨 누름 / 터치하여 재검사</button>
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v3.3</div>
+  <div class="brand">PLAKOR VISION v3.4</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-gray" id="btnMaskToggle" style="padding:4px 8px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 필터</button>
@@ -236,15 +255,16 @@
   <section id="tab-inspect" class="tab-page active">
     <div class="wide-split">
       <div class="split-left">
-        <!-- 검사 화면 실시간 카메라 줌 조절 바 -->
+        <!-- 검사 화면 실시간 카메라 줌 조절 바 (최대 8.0배) -->
         <div class="zoom-bar">
-          <span>🔭 줌 배율: <b id="lblInspectZoom">1.0</b>x</span>
-          <input type="range" id="inspectZoomSlider" min="1.0" max="4.0" step="0.1" value="1.0"
+          <span>🔭 줌: <b id="lblInspectZoom">1.0</b>x</span>
+          <input type="range" id="inspectZoomSlider" min="1.0" max="8.0" step="0.2" value="1.0"
                  oninput="setCameraZoom(this.value)" />
-          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1.0x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(1.5)">1.5x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2.0x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(2.5)">2.5x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(4.0)">4x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(6.0)">6x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(8.0)">8x</button>
         </div>
 
         <div class="cam-wrapper" id="camBox">
@@ -265,15 +285,24 @@
 
       <div class="split-right">
         <div>
-          <label style="display:block; margin-bottom:2px;">검사 품목 선택 (품목별 줌 배율 자동 적용)</label>
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:2px;">
+            <label>검사 품목 선택</label>
+            <span id="activeModeTag" style="font-size:11px; font-weight:bold; color:#38bdf8;">화스너 누락</span>
+          </div>
           <select id="activeItemSelect" style="font-size:14px; font-weight:bold;" onchange="selectActiveItem()"></select>
         </div>
 
         <div class="stat-row">
-          <div class="stat-box"><div class="lbl">기준수량</div><div class="val" id="statExpected">0</div></div>
+          <div class="stat-box"><div class="lbl" id="lblStat1">기준수량</div><div class="val" id="statExpected">0</div></div>
           <div class="stat-box"><div class="lbl">양품(OK)</div><div class="val" style="color:#4ade80;" id="statOk">0</div></div>
           <div class="stat-box"><div class="lbl">불량(NG)</div><div class="val" style="color:#f87171;" id="statNg">0</div></div>
           <div class="stat-box"><div class="lbl">불량률</div><div class="val" id="statRate">0.0%</div></div>
+        </div>
+
+        <!-- 바코드/QR 이종 검사 시 마스터 기준 vs 실제 스캔 비교 박스 -->
+        <div class="barcode-compare-box" id="barcodeCompareBox">
+          <div><span style="color:#94a3b8;">기준 바코드:</span> <strong id="lblMasterBarcode" style="color:#38bdf8;">-</strong></div>
+          <div><span style="color:#94a3b8;">스캔 결과:</span> <strong id="lblScannedBarcode" style="color:#facc15;">대기중</strong></div>
         </div>
 
         <div class="status-banner" id="statusBanner">
@@ -292,8 +321,8 @@
     <div class="wide-split">
       <div class="split-left">
         <div class="tool-bar">
-          <span style="font-size:11px; color:#38bdf8; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="regGuideText">1) 줌 조절 후 촬영/업로드 → 위치 터치</span>
-          <div class="radius-ctrl">
+          <span style="font-size:11px; color:#38bdf8; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="regGuideText">1) 검사 유형 선택 후 촬영/업로드</span>
+          <div class="radius-ctrl" id="roiToolCtrl">
             <span>원크기</span>
             <button onclick="changeDefaultRadius(-0.01)">-</button>
             <span id="lblRadius" style="min-width:20px; text-align:center;">중</span>
@@ -302,15 +331,16 @@
           </div>
         </div>
 
-        <!-- 등록 화면에서도 동일하게 줌을 당겨 제품을 크게 맞춘 뒤 촬영 -->
+        <!-- 등록 화면 8배 줌 조절 바 -->
         <div class="zoom-bar">
-          <span>🔭 촬영 줌: <b id="lblRegZoom">1.0</b>x</span>
-          <input type="range" id="regZoomSlider" min="1.0" max="4.0" step="0.1" value="1.0"
+          <span>🔭 줌: <b id="lblRegZoom">1.0</b>x</span>
+          <input type="range" id="regZoomSlider" min="1.0" max="8.0" step="0.2" value="1.0"
                  oninput="setCameraZoom(this.value)" />
-          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1.0x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(1.5)">1.5x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2.0x</button>
-          <button class="zoom-preset-btn" onclick="setCameraZoom(2.5)">2.5x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(1.0)">1x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(2.0)">2x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(4.0)">4x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(6.0)">6x</button>
+          <button class="zoom-preset-btn" onclick="setCameraZoom(8.0)">8x</button>
         </div>
 
         <div class="cam-wrapper" id="regCamBox" onclick="handleRegCanvasTap(event)">
@@ -325,6 +355,16 @@
             <button class="btn btn-gray" style="padding:3px 8px; font-size:11px;" onclick="resetRegisterForm()">+ 초기화</button>
           </div>
 
+          <!-- 검사 유형 선택 (화스너 누락 / 바코드 이종 / 복합 동시) -->
+          <div>
+            <label>검사 유형 선택</label>
+            <div class="mode-selector" style="margin-top:3px;">
+              <div class="mode-btn active" id="modeBtnFastener" onclick="setRegInspectMode('FASTENER')">🟡 화스너 누락</div>
+              <div class="mode-btn" id="modeBtnBarcode" onclick="setRegInspectMode('BARCODE')">🏷️ 바코드 이종</div>
+              <div class="mode-btn" id="modeBtnBoth" onclick="setRegInspectMode('BOTH')">🔄 둘 다(복합)</div>
+            </div>
+          </div>
+
           <div class="btn-row">
             <div>
               <label>금형 / 차종명</label>
@@ -336,7 +376,8 @@
             </div>
           </div>
 
-          <div>
+          <!-- 화스너 색상 설정 영역 -->
+          <div id="regFastenerSection">
             <label>검출할 화스너/볼트 색상</label>
             <div class="color-chips" id="colorChips" style="margin-top:3px;">
               <div class="chip selected" data-color="yellow" onclick="toggleChip(this)">🟡 노랑</div>
@@ -347,6 +388,19 @@
             </div>
           </div>
 
+          <!-- 바코드/QR 마스터 값 설정 영역 -->
+          <div id="regBarcodeSection" style="display:none; flex-direction:column; gap:5px;">
+            <label>기준 바코드 / QR 내용 (또는 포함되어야 할 품번/식별자)</label>
+            <div style="display:flex; gap:5px;">
+              <input type="text" id="regBarcodeValue" placeholder="스캔 또는 직접 입력" />
+              <button class="btn btn-primary" style="white-space:nowrap; padding:0 10px;" onclick="scanMasterBarcodeFromCamera()">📷 카메라 스캔</button>
+            </div>
+            <select id="regBarcodeMatchRule" style="font-size:12px; padding:6px;">
+              <option value="EXACT">완전 일치 (기준 바코드와 100% 동일해야 OK)</option>
+              <option value="CONTAINS">포함 일치 (읽힌 바코드 안에 기준 문자가 포함되면 OK)</option>
+            </select>
+          </div>
+
           <div class="btn-row" style="margin-top:2px;">
             <button class="btn btn-primary" id="btnCaptureMaster" onclick="captureOrRetakeMaster()">📷 사진 촬영</button>
             <button class="btn btn-warn" onclick="document.getElementById('uploadMasterInput').click()">📁 사진 업로드</button>
@@ -355,7 +409,7 @@
         </div>
 
         <button class="btn btn-ok" style="font-size:14px; padding:12px; font-weight:900;" onclick="saveMasterItem()">
-          ✔ 마스터 저장 (<span id="pointCountBadge">0</span>개 · 줌 <span id="saveZoomBadge">1.0</span>x)
+          ✔ 마스터 저장 (줌 <span id="saveZoomBadge">1.0</span>x)
         </button>
       </div>
     </div>
@@ -444,11 +498,12 @@
   let testStaticImage = null;
   let showColorMask = false;
 
-  // 카메라 줌 배율 관리 (하드웨어 광학/센서 줌 + 미지원 기기 디지털 크롭 줌 하이브리드)
+  // 1.0x ~ 8.0x 하이브리드 줌 (하드웨어 최대 줌 + 초과분 디지털 크롭 결합)
   let currentZoom = 1.0;
-  let hardwareZoomSupported = false;
+  let appliedHardwareZoom = 1.0;
 
   let editingItemId = null;
+  let regInspectMode = 'FASTENER'; // 'FASTENER' | 'BARCODE' | 'BOTH'
   let masterSnapshot = null;
   let isLivePreview = true;
   let tempRois = [];
@@ -461,10 +516,25 @@
   let sharedAudioCtx = null;
   let lastRemoteTriggerTime = 0;
 
-  // 고해상도 960x720 판정 기준 기본 60px
   let config = { minPx: 60, tolerance: 1.3, ngLock: true, remoteUnlock: true };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
+
+  // 바코드 디코더 인스턴스 초기화
+  let nativeBarcodeDetector = null;
+  let zxingReader = null;
+  if ('BarcodeDetector' in window) {
+    try {
+      nativeBarcodeDetector = new BarcodeDetector({
+        formats: ['qr_code', 'code_128', 'code_39', 'code_93', 'ean_13', 'ean_8', 'data_matrix', 'itf', 'upc_a', 'upc_e']
+      });
+    } catch (e) {}
+  }
+  if (window.ZXing && window.ZXing.BrowserMultiFormatReader) {
+    try {
+      zxingReader = new window.ZXing.BrowserMultiFormatReader();
+    } catch (e) {}
+  }
 
   window.onload = async () => {
     document.getElementById('filterDate').value = new Date().toISOString().slice(0, 10);
@@ -497,10 +567,10 @@
   }
 
   // ==========================================
-  // 카메라 줌 제어 (하드웨어 줌 우선 적용 + 미지원 시 소프트웨어 크롭 줌)
+  // 1.0x ~ 8.0x 하이브리드 줌 제어 (하드웨어 최대치 + 초과 배율 소프트웨어 크롭 결합)
   // ==========================================
   async function setCameraZoom(val) {
-    currentZoom = Math.min(4.0, Math.max(1.0, parseFloat(val)));
+    currentZoom = Math.min(8.0, Math.max(1.0, parseFloat(val)));
     const zStr = currentZoom.toFixed(1);
 
     document.getElementById('inspectZoomSlider').value = currentZoom;
@@ -509,34 +579,35 @@
     document.getElementById('lblRegZoom').innerText = zStr;
     document.getElementById('saveZoomBadge').innerText = zStr;
 
+    appliedHardwareZoom = 1.0;
+
     if (videoEl.srcObject) {
       const track = videoEl.srcObject.getVideoTracks()[0];
       if (track && track.getCapabilities) {
         const caps = track.getCapabilities();
         if (caps.zoom) {
-          hardwareZoomSupported = true;
-          const clampedZoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, currentZoom));
+          const hwTarget = Math.min(caps.zoom.max, Math.max(caps.zoom.min, currentZoom));
           try {
-            await track.applyConstraints({ advanced: [{ zoom: clampedZoom }] });
-            videoEl.style.transform = 'scale(1)';
-            return;
+            await track.applyConstraints({ advanced: [{ zoom: hwTarget }] });
+            appliedHardwareZoom = hwTarget;
           } catch (e) {
-            hardwareZoomSupported = false;
+            appliedHardwareZoom = 1.0;
           }
         }
       }
     }
-    // 하드웨어 줌을 지원하지 않는 기기/웹캠은 화면 중심 기준 디지털 확대
-    hardwareZoomSupported = false;
+
+    // 하드웨어 줌 한계를 초과한 나머지 배율은 디지털 확대
+    const digitalRatio = currentZoom / appliedHardwareZoom;
     videoEl.style.transformOrigin = 'center center';
-    videoEl.style.transform = `scale(${currentZoom})`;
+    videoEl.style.transform = digitalRatio > 1.01 ? `scale(${digitalRatio})` : 'scale(1)';
   }
 
-  // 소프트웨어 줌 사용 시 판정/촬영 캔버스에도 동일한 중심부 크롭을 적용해 좌표 100% 일치
   function drawZoomedSourceToContext(ctx, srcEl, srcW, srcH, dstX, dstY, dstW, dstH) {
-    if (!hardwareZoomSupported && currentZoom > 1.0 && srcEl === videoEl) {
-      const cropW = srcW / currentZoom;
-      const cropH = srcH / currentZoom;
+    const digitalRatio = currentZoom / appliedHardwareZoom;
+    if (digitalRatio > 1.01 && srcEl === videoEl) {
+      const cropW = srcW / digitalRatio;
+      const cropH = srcH / digitalRatio;
       const sx = (srcW - cropW) / 2;
       const sy = (srcH - cropH) / 2;
       ctx.drawImage(srcEl, sx, sy, cropW, cropH, dstX, dstY, dstW, dstH);
@@ -669,21 +740,23 @@
   }
 
   // ==========================================
-  // SQLite DB (품목별 줌 배율 zoom_level 컬럼 포함)
+  // SQLite DB (검사 유형 inspect_mode, 바코드 기준값 barcode_master, 일치규칙 barcode_rule 포함)
   // ==========================================
   async function initDatabase() {
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v3', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v3' });
+        await sqlite.createConnection({ database: 'fastener_check_v3_4', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v3_4' });
         await sqlite.execute({
-          database: 'fastener_check_v3',
+          database: 'fastener_check_v3_4',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
-              mold_name TEXT, part_no TEXT, colors TEXT,
-              expected_count INTEGER, roi_json TEXT, master_img TEXT, zoom_level REAL DEFAULT 1.0, created_at TEXT
+              mold_name TEXT, part_no TEXT, inspect_mode TEXT DEFAULT 'FASTENER',
+              colors TEXT, expected_count INTEGER, roi_json TEXT,
+              barcode_master TEXT, barcode_rule TEXT DEFAULT 'EXACT',
+              master_img TEXT, zoom_level REAL DEFAULT 1.0, created_at TEXT
             );
             CREATE TABLE IF NOT EXISTS inspection_logs (
               log_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -704,48 +777,136 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v3', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v3_4', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_4') || '[]');
       list.push({
-        item_id: Date.now(), mold_name: params[0], part_no: params[1],
-        colors: params[2], expected_count: params[3], roi_json: params[4],
-        master_img: params[5], zoom_level: params[6], created_at: params[7]
+        item_id: Date.now(), mold_name: params[0], part_no: params[1], inspect_mode: params[2],
+        colors: params[3], expected_count: params[4], roi_json: params[5],
+        barcode_master: params[6], barcode_rule: params[7],
+        master_img: params[8], zoom_level: params[9], created_at: params[10]
       });
-      localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3_4', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
-      const idx = list.findIndex(x => x.item_id === params[7]);
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_4') || '[]');
+      const idx = list.findIndex(x => x.item_id === params[10]);
       if (idx >= 0) {
         list[idx] = {
-          ...list[idx], mold_name: params[0], part_no: params[1], colors: params[2],
-          expected_count: params[3], roi_json: params[4], master_img: params[5], zoom_level: params[6]
+          ...list[idx], mold_name: params[0], part_no: params[1], inspect_mode: params[2],
+          colors: params[3], expected_count: params[4], roi_json: params[5],
+          barcode_master: params[6], barcode_rule: params[7],
+          master_img: params[8], zoom_level: params[9]
         };
-        localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v3_4', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v3_4') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v3', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3_4', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3_4') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
         result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6]
       });
-      localStorage.setItem('plakor_logs_v3', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v3_4', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v3', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v3_4', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3_4') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3_4') || '[]');
     return [];
+  }
+
+  // ==========================================
+  // 바코드 / QR 코드 디코딩 엔진 (Native BarcodeDetector + ZXing 폴백)
+  // ==========================================
+  async function decodeBarcodeFromCanvas(canvas) {
+    // 1순위: 안드로이드 내장 하드웨어 가속 BarcodeDetector API
+    if (nativeBarcodeDetector) {
+      try {
+        const barcodes = await nativeBarcodeDetector.detect(canvas);
+        if (barcodes && barcodes.length > 0) {
+          return {
+            rawValue: barcodes[0].rawValue.trim(),
+            format: barcodes[0].format || 'BARCODE',
+            boundingBox: barcodes[0].boundingBox || null
+          };
+        }
+      } catch (e) {}
+    }
+
+    // 2순위: ZXing 멀티포맷 디코더 폴백
+    if (zxingReader) {
+      try {
+        const imgUrl = canvas.toDataURL('image/png');
+        const img = new Image();
+        img.src = imgUrl;
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+        const result = await zxingReader.decodeFromImageElement(img);
+        if (result && result.getText) {
+          return {
+            rawValue: result.getText().trim(),
+            format: String(result.getBarcodeFormat() || 'CODE'),
+            boundingBox: null
+          };
+        }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  // 등록 화면에서 현재 카메라 영상의 바코드/QR을 즉시 읽어 기준값 칸에 자동 입력
+  async function scanMasterBarcodeFromCamera() {
+    const src = getActiveSource();
+    if (!src) return alert('카메라가 연결되지 않았습니다.');
+
+    const w = 1280, h = 960;
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = w; tempCanvas.height = h;
+    const tCtx = tempCanvas.getContext('2d');
+    drawZoomedSourceToContext(tCtx, src.el, src.w, src.h, 0, 0, w, h);
+
+    const detected = await decodeBarcodeFromCanvas(tempCanvas);
+    if (detected && detected.rawValue) {
+      document.getElementById('regBarcodeValue').value = detected.rawValue;
+      playOkChime();
+      alert(`바코드 스캔 성공!
+읽힌 내용: ${detected.rawValue}`);
+    } else {
+      alert('바코드 또는 QR 코드를 인식하지 못했습니다. 줌 배율을 높이거나 초점을 맞춘 뒤 다시 눌러주세요.');
+    }
+  }
+
+  // ==========================================
+  // 품목 등록 모드 전환 및 마스터 저장
+  // ==========================================
+  function setRegInspectMode(mode) {
+    regInspectMode = mode;
+    document.getElementById('modeBtnFastener').classList.toggle('active', mode === 'FASTENER');
+    document.getElementById('modeBtnBarcode').classList.toggle('active', mode === 'BARCODE');
+    document.getElementById('modeBtnBoth').classList.toggle('active', mode === 'BOTH');
+
+    const showFastener = (mode === 'FASTENER' || mode === 'BOTH');
+    const showBarcode = (mode === 'BARCODE' || mode === 'BOTH');
+
+    document.getElementById('regFastenerSection').style.display = showFastener ? 'block' : 'none';
+    document.getElementById('roiToolCtrl').style.display = showFastener ? 'flex' : 'none';
+    document.getElementById('regBarcodeSection').style.display = showBarcode ? 'flex' : 'none';
+
+    if (mode === 'BARCODE') {
+      document.getElementById('regGuideText').innerText = '🏷️ 바코드 이종검사 모드: 우측에서 [카메라 스캔]으로 기준 바코드를 등록하세요';
+    } else if (mode === 'BOTH') {
+      document.getElementById('regGuideText').innerText = '🔄 복합 모드: 기준 바코드 스캔 + 화스너 위치 터치 지정';
+    } else {
+      document.getElementById('regGuideText').innerText = '🟡 화스너 모드: 사진 촬영 후 화스너 위치를 터치해 지정';
+    }
   }
 
   function captureOrRetakeMaster() {
@@ -754,7 +915,7 @@
       masterSnapshot = null;
       document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
       document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
-      document.getElementById('regGuideText').innerText = '1) 줌 조절 후 촬영/업로드 → 위치 터치';
+      setRegInspectMode(regInspectMode);
       return;
     }
 
@@ -773,7 +934,7 @@
     isLivePreview = false;
     document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
     document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-    document.getElementById('regGuideText').innerText = `줌 ${currentZoom.toFixed(1)}x 촬영 완료! 화스너·볼트 위치를 터치하세요`;
+    document.getElementById('regGuideText').innerText = `줌 ${currentZoom.toFixed(1)}x 촬영 완료!`;
   }
 
   function handleImageUpload(event) {
@@ -794,7 +955,7 @@
         isLivePreview = false;
         document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
         document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-        document.getElementById('regGuideText').innerText = '업로드 완료! 화스너·볼트 위치를 터치해 지정하세요';
+        document.getElementById('regGuideText').innerText = '업로드 완료!';
       };
       img.src = e.target.result;
     };
@@ -840,31 +1001,42 @@
       ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
     }
 
-    tempRois.forEach((pt, idx) => {
-      const px = offsetX + pt.nx * drawW;
-      const py = offsetY + pt.ny * drawH;
-      const pr = pt.nr * drawW;
+    // 바코드 모드일 때는 중앙 스캔 가이드 박스 표시
+    if (regInspectMode === 'BARCODE' || regInspectMode === 'BOTH') {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([8, 6]);
+      const bw = drawW * 0.65, bh = drawH * 0.45;
+      ctx.strokeRect(offsetX + (drawW - bw)/2, offsetY + (drawH - bh)/2, bw, bh);
+      ctx.setLineDash([]);
+    }
 
-      ctx.strokeStyle = '#22c55e';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(px, py, pr, 0, Math.PI * 2);
-      ctx.stroke();
+    if (regInspectMode === 'FASTENER' || regInspectMode === 'BOTH') {
+      tempRois.forEach((pt, idx) => {
+        const px = offsetX + pt.nx * drawW;
+        const py = offsetY + pt.ny * drawH;
+        const pr = pt.nr * drawW;
 
-      ctx.beginPath();
-      ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py);
-      ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6);
-      ctx.stroke();
+        ctx.strokeStyle = '#22c55e';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.stroke();
 
-      ctx.fillStyle = '#22c55e';
-      ctx.font = 'bold 16px sans-serif';
-      ctx.fillText(`#${idx + 1}`, px - 10, py - pr - 5);
-    });
+        ctx.beginPath();
+        ctx.moveTo(px - 6, py); ctx.lineTo(px + 6, py);
+        ctx.moveTo(px, py - 6); ctx.lineTo(px, py + 6);
+        ctx.stroke();
 
-    document.getElementById('pointCountBadge').innerText = tempRois.length;
+        ctx.fillStyle = '#22c55e';
+        ctx.font = 'bold 16px sans-serif';
+        ctx.fillText(`#${idx + 1}`, px - 10, py - pr - 5);
+      });
+    }
   }
 
   function handleRegCanvasTap(e) {
+    if (regInspectMode === 'BARCODE') return; // 바코드 전용 모드에서는 원 지정 불필요
     if (isLivePreview) {
       alert('먼저 [사진 촬영] 또는 [사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
       return;
@@ -909,9 +1081,11 @@
     document.getElementById('regModeBadge').style.color = '#38bdf8';
     document.getElementById('regMold').value = '';
     document.getElementById('regPartNo').value = '';
+    document.getElementById('regBarcodeValue').value = '';
     tempRois = [];
     isLivePreview = true;
     masterSnapshot = null;
+    setRegInspectMode('FASTENER');
     document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
     document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
   }
@@ -925,12 +1099,16 @@
     document.getElementById('regModeBadge').style.color = '#facc15';
     document.getElementById('regMold').value = item.mold_name;
     document.getElementById('regPartNo').value = item.part_no;
+    document.getElementById('regBarcodeValue').value = item.barcode_master || '';
+    document.getElementById('regBarcodeMatchRule').value = item.barcode_rule || 'EXACT';
+
+    setRegInspectMode(item.inspect_mode || 'FASTENER');
 
     if (item.zoom_level) {
       await setCameraZoom(item.zoom_level);
     }
 
-    const savedColors = item.colors.split(',');
+    const savedColors = (item.colors || 'yellow').split(',');
     document.querySelectorAll('#colorChips .chip').forEach(chip => {
       chip.classList.toggle('selected', savedColors.includes(chip.dataset.color));
     });
@@ -947,7 +1125,6 @@
         isLivePreview = false;
         document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
         document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
-        document.getElementById('regGuideText').innerText = '기존 사진 로드됨: 위치 터치 수정 가능';
       };
       img.src = item.master_img;
     } else {
@@ -962,10 +1139,18 @@
     const mold = document.getElementById('regMold').value.trim();
     const partNo = document.getElementById('regPartNo').value.trim();
     const colors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color).join(',');
+    const barcodeMaster = document.getElementById('regBarcodeValue').value.trim();
+    const barcodeRule = document.getElementById('regBarcodeMatchRule').value;
 
     if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
-    if (colors.length === 0) return alert('검출할 색상을 1개 이상 선택하세요.');
-    if (tempRois.length === 0) return alert('화면을 터치해 화스너·볼트 위치를 1개 이상 지정해 주세요.');
+
+    if (regInspectMode === 'FASTENER' || regInspectMode === 'BOTH') {
+      if (colors.length === 0) return alert('검출할 화스너 색상을 1개 이상 선택하세요.');
+      if (tempRois.length === 0) return alert('화면을 터치해 화스너·볼트 위치를 1개 이상 지정해 주세요.');
+    }
+    if (regInspectMode === 'BARCODE' || regInspectMode === 'BOTH') {
+      if (!barcodeMaster) return alert('기준 바코드 / QR 값을 스캔하거나 입력해 주세요.');
+    }
 
     let imgDataUrl = '';
     if (masterSnapshot) {
@@ -978,18 +1163,20 @@
       imgDataUrl = saveCanvas.toDataURL('image/jpeg', 0.78);
     }
 
+    const expectedCnt = (regInspectMode === 'BARCODE') ? 1 : tempRois.length;
+
     if (editingItemId) {
       await dbRun(
-        `UPDATE master_items SET mold_name=?, part_no=?, colors=?, expected_count=?, roi_json=?, master_img=?, zoom_level=? WHERE item_id=?`,
-        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, currentZoom, editingItemId]
+        `UPDATE master_items SET mold_name=?, part_no=?, inspect_mode=?, colors=?, expected_count=?, roi_json=?, barcode_master=?, barcode_rule=?, master_img=?, zoom_level=? WHERE item_id=?`,
+        [mold, partNo, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, editingItemId]
       );
-      alert(`[${mold} / ${partNo}] 마스터 수정 완료 (${tempRois.length}개 · 줌 ${currentZoom.toFixed(1)}x)`);
+      alert(`[${mold} / ${partNo}] 마스터 수정 완료!`);
     } else {
       await dbRun(
-        `INSERT INTO master_items (mold_name, part_no, colors, expected_count, roi_json, master_img, zoom_level, created_at) VALUES (?,?,?,?,?,?,?,?)`,
-        [mold, partNo, colors, tempRois.length, JSON.stringify(tempRois), imgDataUrl, currentZoom, new Date().toISOString()]
+        `INSERT INTO master_items (mold_name, part_no, inspect_mode, colors, expected_count, roi_json, barcode_master, barcode_rule, master_img, zoom_level, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+        [mold, partNo, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, new Date().toISOString()]
       );
-      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료 (${tempRois.length}개 · 줌 ${currentZoom.toFixed(1)}x)`);
+      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료!`);
     }
 
     const savedId = editingItemId;
@@ -1008,19 +1195,26 @@
     const manageDiv = document.getElementById('masterManageList');
     sel.innerHTML = ''; manageDiv.innerHTML = '';
 
+    const modeLabels = { FASTENER: '화스너', BARCODE: '바코드', BOTH: '복합' };
+
     masterItems.forEach(item => {
-      const zTxt = item.zoom_level ? ` · 줌 ${Number(item.zoom_level).toFixed(1)}x` : '';
+      const mMode = item.inspect_mode || 'FASTENER';
+      const zTxt = item.zoom_level ? ` · ${Number(item.zoom_level).toFixed(1)}x` : '';
       const opt = document.createElement('option');
       opt.value = item.item_id;
-      opt.innerText = `[${item.mold_name}] ${item.part_no} (${item.expected_count}개${zTxt})`;
+      opt.innerText = `[${modeLabels[mMode]}] ${item.mold_name} (${item.part_no}${zTxt})`;
       sel.appendChild(opt);
 
       const row = document.createElement('div');
       row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; background:#0f172a; padding:8px 10px; border-radius:8px; border:1px solid #334155;';
+      const subInfo = mMode === 'BARCODE'
+        ? `바코드 기준: ${item.barcode_master}`
+        : (mMode === 'BOTH' ? `포인트 ${item.expected_count}개 + 바코드: ${item.barcode_master}` : `포인트 ${item.expected_count}개`);
+
       row.innerHTML = `
         <div>
-          <div style="font-weight:bold; font-size:14px;">${item.mold_name}</div>
-          <div style="font-size:12px; color:#94a3b8;">${item.part_no} · 포인트 ${item.expected_count}개${zTxt}</div>
+          <div style="font-weight:bold; font-size:14px;">[${modeLabels[mMode]}] ${item.mold_name} · ${item.part_no}</div>
+          <div style="font-size:12px; color:#94a3b8;">${subInfo}${zTxt}</div>
         </div>
         <div style="display:flex; gap:6px;">
           <button class="btn btn-warn" style="padding:5px 10px; font-size:12px;" onclick="editMasterItem(${item.item_id})">수정</button>
@@ -1043,11 +1237,26 @@
     activeItem = masterItems.find(x => x.item_id === id) || null;
     activeMasterBgImg = null;
     if (activeItem) {
-      activeItem.rois = JSON.parse(activeItem.roi_json);
-      activeItem.colorList = activeItem.colors.split(',');
-      document.getElementById('statExpected').innerText = activeItem.expected_count;
+      const mMode = activeItem.inspect_mode || 'FASTENER';
+      activeItem.rois = JSON.parse(activeItem.roi_json || '[]');
+      activeItem.colorList = (activeItem.colors || 'yellow').split(',');
 
-      // 품목에 저장된 촬영 줌 배율 자동 복원
+      const modeTagMap = { FASTENER: '🟡 화스너 누락 검사', BARCODE: '🏷️ 바코드/QR 이종 검사', BOTH: '🔄 화스너 + 바코드 복합' };
+      document.getElementById('activeModeTag').innerText = modeTagMap[mMode];
+
+      const bcBox = document.getElementById('barcodeCompareBox');
+      if (mMode === 'BARCODE' || mMode === 'BOTH') {
+        bcBox.classList.add('show');
+        document.getElementById('lblMasterBarcode').innerText = activeItem.barcode_master || '-';
+        document.getElementById('lblScannedBarcode').innerText = '스캔 대기중';
+        document.getElementById('lblScannedBarcode').style.color = '#facc15';
+      } else {
+        bcBox.classList.remove('show');
+      }
+
+      document.getElementById('lblStat1').innerText = (mMode === 'BARCODE') ? '검사방식' : '기준수량';
+      document.getElementById('statExpected').innerText = (mMode === 'BARCODE') ? 'QR/1D' : activeItem.expected_count;
+
       const savedZoom = activeItem.zoom_level ? Number(activeItem.zoom_level) : 1.0;
       await setCameraZoom(savedZoom);
 
@@ -1055,8 +1264,11 @@
       document.getElementById('camBox').className = 'cam-wrapper';
       const banner = document.getElementById('statusBanner');
       banner.className = 'status-banner';
-      banner.innerHTML = '제품 정위치 후<br>리모컨 버튼을 누르세요';
-      if (activeItem.master_img) {
+      banner.innerHTML = (mMode === 'BARCODE')
+        ? '제품 뒷면 바코드/QR 비춘 후<br>리모컨 버튼을 누르세요'
+        : '제품 정위치 후<br>리모컨 버튼을 누르세요';
+
+      if (activeItem.master_img && mMode !== 'BARCODE') {
         const img = new Image();
         img.onload = () => { activeMasterBgImg = img; };
         img.src = activeItem.master_img;
@@ -1106,7 +1318,6 @@
     return null;
   }
 
-  // 고해상도 960x720 캡처 + 소프트웨어 줌 크롭 반영
   function captureFrameToProc(w = 960, h = 720) {
     const src = getActiveSource();
     if (!src) return null;
@@ -1149,14 +1360,17 @@
       }
     }
 
-    if (activeMasterBgImg && cameraReady && !testStaticImage && !showColorMask) {
+    if (!activeItem) return;
+    const mMode = activeItem.inspect_mode || 'FASTENER';
+
+    if (activeMasterBgImg && cameraReady && !testStaticImage && !showColorMask && mMode !== 'BARCODE') {
       overlayCtx.save();
       overlayCtx.globalAlpha = 0.28;
       overlayCtx.drawImage(activeMasterBgImg, offsetX, offsetY, drawW, drawH);
       overlayCtx.restore();
     }
 
-    if (showColorMask && src && activeItem) {
+    if (showColorMask && src && (mMode === 'FASTENER' || mMode === 'BOTH')) {
       const mw = 320, mh = 240;
       const frame = captureFrameToProc(mw, mh);
       if (frame) {
@@ -1175,35 +1389,61 @@
       }
     }
 
-    if (!activeItem) return;
+    // 바코드/QR 스캔 조준 가이드 박스 표시
+    if (mMode === 'BARCODE' || mMode === 'BOTH') {
+      const bw = drawW * 0.65, bh = drawH * 0.45;
+      const bx = offsetX + (drawW - bw) / 2;
+      const by = offsetY + (drawH - bh) / 2;
+      let bcColor = '#38bdf8';
+      if (lastJudgment && lastJudgment.barcodeChecked) {
+        bcColor = lastJudgment.barcodeOk ? '#22c55e' : '#ef4444';
+      }
+      overlayCtx.strokeStyle = bcColor;
+      overlayCtx.lineWidth = 4;
+      overlayCtx.setLineDash([12, 6]);
+      overlayCtx.strokeRect(bx, by, bw, bh);
+      overlayCtx.setLineDash([]);
 
-    activeItem.rois.forEach((roi, idx) => {
-      const px = offsetX + roi.nx * drawW;
-      const py = offsetY + roi.ny * drawH;
-      const pr = roi.nr * drawW * config.tolerance;
+      overlayCtx.fillStyle = bcColor;
+      overlayCtx.font = 'bold 15px sans-serif';
+      const scanLabel = (lastJudgment && lastJudgment.scannedText)
+        ? `스캔: ${lastJudgment.scannedText}`
+        : '바코드/QR 조준 영역';
+      overlayCtx.fillText(scanLabel, bx + 8, by - 8);
+    }
 
-      let color = '#38bdf8';
-      if (lastJudgment) color = lastJudgment.pointStatus[idx] ? '#22c55e' : '#ef4444';
+    // 화스너 포인트 원 표시
+    if (mMode === 'FASTENER' || mMode === 'BOTH') {
+      activeItem.rois.forEach((roi, idx) => {
+        const px = offsetX + roi.nx * drawW;
+        const py = offsetY + roi.ny * drawH;
+        const pr = roi.nr * drawW * config.tolerance;
 
-      overlayCtx.strokeStyle = color;
-      overlayCtx.lineWidth = lastJudgment && !lastJudgment.pointStatus[idx] ? 5 : 3;
-      overlayCtx.beginPath();
-      overlayCtx.arc(px, py, pr, 0, Math.PI * 2);
-      overlayCtx.stroke();
+        let color = '#38bdf8';
+        if (lastJudgment && lastJudgment.pointStatus) {
+          color = lastJudgment.pointStatus[idx] ? '#22c55e' : '#ef4444';
+        }
 
-      overlayCtx.fillStyle = color;
-      overlayCtx.beginPath();
-      overlayCtx.arc(px, py, 3, 0, Math.PI * 2);
-      overlayCtx.fill();
+        overlayCtx.strokeStyle = color;
+        overlayCtx.lineWidth = lastJudgment && lastJudgment.pointStatus && !lastJudgment.pointStatus[idx] ? 5 : 3;
+        overlayCtx.beginPath();
+        overlayCtx.arc(px, py, pr, 0, Math.PI * 2);
+        overlayCtx.stroke();
 
-      overlayCtx.font = 'bold 16px sans-serif';
-      const detailTxt = lastJudgment ? ` (${lastJudgment.matchedCounts[idx]}px)` : '';
-      overlayCtx.fillText(`#${idx + 1}${detailTxt}`, px - 14, py - pr - 5);
-    });
+        overlayCtx.fillStyle = color;
+        overlayCtx.beginPath();
+        overlayCtx.arc(px, py, 3, 0, Math.PI * 2);
+        overlayCtx.fill();
+
+        overlayCtx.font = 'bold 16px sans-serif';
+        const detailTxt = (lastJudgment && lastJudgment.matchedCounts) ? ` (${lastJudgment.matchedCounts[idx]}px)` : '';
+        overlayCtx.fillText(`#${idx + 1}${detailTxt}`, px - 14, py - pr - 5);
+      });
+    }
   }
 
   // ==========================================
-  // 고해상도(960x720) 정밀 화스너/볼트 판정 실행
+  // 통합 판정 실행 (화스너 누락 + 바코드/QR 이종 검사)
   // ==========================================
   async function triggerInspectionAction() {
     if (!activeItem) {
@@ -1215,38 +1455,86 @@
       return;
     }
 
+    const mMode = activeItem.inspect_mode || 'FASTENER';
     const w = 960, h = 720;
     const frame = captureFrameToProc(w, h);
     if (!frame) return;
     const data = frame.data;
+
+    let fastenerOk = true;
     const missing = [];
     const pointStatus = [];
     const matchedCounts = [];
 
-    activeItem.rois.forEach((roi, idx) => {
-      const cx = (roi.nx * w) | 0;
-      const cy = (roi.ny * h) | 0;
-      const rad = Math.max(12, (roi.nr * w * config.tolerance) | 0);
-      let matched = 0;
+    // 1. 화스너 누락 검사
+    if (mMode === 'FASTENER' || mMode === 'BOTH') {
+      activeItem.rois.forEach((roi, idx) => {
+        const cx = (roi.nx * w) | 0;
+        const cy = (roi.ny * h) | 0;
+        const rad = Math.max(12, (roi.nr * w * config.tolerance) | 0);
+        let matched = 0;
 
-      for (let y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++) {
-        for (let x = Math.max(0, cx - rad); x <= Math.min(w - 1, cx + rad); x++) {
-          if ((x - cx) ** 2 + (y - cy) ** 2 <= rad ** 2) {
-            const p = (y * w + x) * 4;
-            if (matchTargetColor(data[p], data[p+1], data[p+2], activeItem.colorList)) matched++;
+        for (let y = Math.max(0, cy - rad); y <= Math.min(h - 1, cy + rad); y++) {
+          for (let x = Math.max(0, cx - rad); x <= Math.min(w - 1, cx + rad); x++) {
+            if ((x - cx) ** 2 + (y - cy) ** 2 <= rad ** 2) {
+              const p = (y * w + x) * 4;
+              if (matchTargetColor(data[p], data[p+1], data[p+2], activeItem.colorList)) matched++;
+            }
           }
         }
+
+        matchedCounts.push(matched);
+        const isOk = matched >= config.minPx;
+        pointStatus.push(isOk);
+        if (!isOk) missing.push(idx + 1);
+      });
+      fastenerOk = (missing.length === 0);
+    }
+
+    // 2. 바코드 / QR 이종 검사
+    let barcodeOk = true;
+    let barcodeChecked = false;
+    let scannedText = '';
+    let barcodeFailReason = '';
+
+    if (mMode === 'BARCODE' || mMode === 'BOTH') {
+      barcodeChecked = true;
+      const decoded = await decodeBarcodeFromCanvas(procCanvas);
+      const scannedEl = document.getElementById('lblScannedBarcode');
+
+      if (!decoded || !decoded.rawValue) {
+        barcodeOk = false;
+        scannedText = '인식 실패 (미검출)';
+        barcodeFailReason = '바코드/QR 미인식 (초점/거리 확인)';
+        scannedEl.innerText = scannedText;
+        scannedEl.style.color = '#f87171';
+      } else {
+        scannedText = decoded.rawValue;
+        const masterVal = (activeItem.barcode_master || '').trim();
+        const rule = activeItem.barcode_rule || 'EXACT';
+
+        if (rule === 'CONTAINS') {
+          barcodeOk = scannedText.includes(masterVal);
+        } else {
+          barcodeOk = (scannedText === masterVal);
+        }
+
+        scannedEl.innerText = scannedText;
+        scannedEl.style.color = barcodeOk ? '#4ade80' : '#f87171';
+        if (!barcodeOk) {
+          barcodeFailReason = `이종 바코드! (스캔: ${scannedText})`;
+        }
       }
+    }
 
-      matchedCounts.push(matched);
-      const isOk = matched >= config.minPx;
-      pointStatus.push(isOk);
-      if (!isOk) missing.push(idx + 1);
-    });
+    const isAllOk = fastenerOk && barcodeOk;
+    const detectedCount = (mMode === 'BARCODE') ? (barcodeOk ? 1 : 0) : (activeItem.expected_count - missing.length);
+    const expectedCount = (mMode === 'BARCODE') ? 1 : activeItem.expected_count;
 
-    const isAllOk = missing.length === 0;
-    const detectedCount = activeItem.expected_count - missing.length;
-    lastJudgment = { ok: isAllOk, missing, pointStatus, matchedCounts };
+    lastJudgment = {
+      ok: isAllOk, missing, pointStatus, matchedCounts,
+      barcodeChecked, barcodeOk, scannedText
+    };
 
     const banner = document.getElementById('statusBanner');
     const camBox = document.getElementById('camBox');
@@ -1255,19 +1543,32 @@
       stopNgAlarmLoop();
       camBox.className = 'cam-wrapper state-ok';
       banner.className = 'status-banner ok';
-      banner.innerHTML = `✔ 양품 (OK)<br><span style="font-size:15px;">검출 완료 (${detectedCount}/${activeItem.expected_count})</span>`;
+      const okSub = (mMode === 'BARCODE')
+        ? `정사양 일치 (${scannedText})`
+        : (mMode === 'BOTH' ? `화스너 OK + 바코드 일치` : `검출 완료 (${detectedCount}/${expectedCount})`);
+      banner.innerHTML = `✔ 양품 (OK)<br><span style="font-size:14px;">${okSub}</span>`;
       playOkChime();
     } else {
       camBox.className = 'cam-wrapper state-ng';
       banner.className = 'status-banner ng';
-      banner.innerHTML = `✖ 불량 (NG)<br><span style="font-size:15px;">[${missing.join(', ')}번] 누락!</span>`;
-      triggerNgAlarmAndLock(missing);
+
+      const reasons = [];
+      if (!fastenerOk) reasons.push(`[${missing.join(', ')}번] 화스너 누락`);
+      if (!barcodeOk) reasons.push(barcodeFailReason);
+      const reasonStr = reasons.join(' / ');
+
+      banner.innerHTML = `✖ 불량 (NG)<br><span style="font-size:14px;">${reasonStr}</span>`;
+      triggerNgAlarmAndLock(reasonStr, !barcodeOk);
     }
+
+    const logNote = [];
+    if (!fastenerOk) logNote.push(`누락:${missing.join(',')}`);
+    if (barcodeChecked) logNote.push(`BC:${scannedText}`);
 
     const nowStr = new Date().toLocaleString('sv-SE');
     await dbRun(
       `INSERT INTO inspection_logs (inspected_at, part_no, mold_name, result, detected_count, expected_count, missing_points) VALUES (?,?,?,?,?,?,?)`,
-      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, activeItem.expected_count, missing.join(',')]
+      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, expectedCount, logNote.join(' | ')]
     );
     await updateTodayStats();
   }
@@ -1313,12 +1614,13 @@
     } catch (e) {}
   }
 
-  function triggerNgAlarmAndLock(missingList) {
+  function triggerNgAlarmAndLock(reasonText, isBarcodeError = false) {
     playPiercingNgBurst();
 
     if (config.ngLock) {
       isNgLocked = true;
-      document.getElementById('ngLockDetailText').innerText = `[${missingList.join(', ')}번] 화스너/볼트 누락!`;
+      document.getElementById('ngLockTitle').innerText = isBarcodeError ? '⚠️ 이종(오사양) / 불량 발생' : '⚠️ 불량 (NG) 발생';
+      document.getElementById('ngLockDetailText').innerText = reasonText;
       document.getElementById('ngLockOverlay').classList.add('show');
 
       if (alarmInterval) clearInterval(alarmInterval);
@@ -1378,7 +1680,7 @@
       div.innerHTML = `
         <div>
           <div style="font-weight:bold; font-size:14px;">[${l.mold_name}] ${l.part_no}</div>
-          <div style="font-size:12px; color:#94a3b8;">${l.inspected_at} ${l.missing_points ? '· 누락: #' + l.missing_points : ''}</div>
+          <div style="font-size:12px; color:#94a3b8;">${l.inspected_at} ${l.missing_points ? '· ' + l.missing_points : ''}</div>
         </div>
         <div style="font-weight:900; font-size:16px; color:${l.result === 'OK' ? '#4ade80' : '#f87171'};">
           ${l.result} (${l.detected_count}/${l.expected_count})
@@ -1389,7 +1691,7 @@
 
   async function exportCSV() {
     const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
-    let csv = '\uFEFF검사일시,금형명,품번,판정,검출수량,기준수량,누락위치\n';
+    let csv = '\uFEFF검사일시,금형명,품번,판정,검출수량,기준수량,상세내용\n';
     logs.forEach(l => {
       csv += `${l.inspected_at},"${l.mold_name}","${l.part_no}",${l.result},${l.detected_count},${l.expected_count},"${l.missing_points || ''}"\n`;
     });
@@ -1417,11 +1719,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v3SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v3_4SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3_4SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -1441,7 +1743,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_3') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_4') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -1456,7 +1758,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v3_3', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v3_4', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
