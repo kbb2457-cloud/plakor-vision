@@ -23,39 +23,48 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: 4. Verify Project Files
+      - name: 4. Verify required files
         run: |
           ls -la
           ls -la www/
 
-      - name: 5. Install Dependencies & Sync Android Platform
+      - name: 5. Install Dependencies & Recreate Android Platform
         run: |
           npm install --legacy-peer-deps
           rm -rf android
           npx cap add android
           npx cap sync android
 
-      - name: 6. Configure CAMERA Permission & Landscape Orientation Safely
+      - name: 6. Inject CAMERA Permission & Force Landscape Orientation
         run: |
-          python3 -c '
+          cat << 'EOF' > fix_manifest.py
           path = "android/app/src/main/AndroidManifest.xml"
           with open(path, "r", encoding="utf-8") as f:
               xml = f.read()
           if "android.permission.CAMERA" not in xml:
-              xml = xml.replace("<application", "<uses-permission android:name=\"android.permission.CAMERA\" />\n    <uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />\n    <application", 1)
+              xml = xml.replace(
+                  "<application",
+                  '<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application',
+                  1
+              )
           if "android:screenOrientation" not in xml:
-              xml = xml.replace("android:name=\".MainActivity\"", "android:name=\".MainActivity\"\n            android:screenOrientation=\"landscape\"", 1)
+              xml = xml.replace(
+                  'android:name=".MainActivity"',
+                  'android:name=".MainActivity" android:screenOrientation="landscape"',
+                  1
+              )
           with open(path, "w", encoding="utf-8") as f:
               f.write(xml)
-          print("AndroidManifest.xml updated successfully.")
-          '
+          print("AndroidManifest.xml updated OK")
+          EOF
+          python3 fix_manifest.py
           cat android/app/src/main/AndroidManifest.xml
 
       - name: 7. Build Debug APK
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug
 
       - name: 8. Upload Generated APK
         uses: actions/upload-artifact@v4
