@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v3.8 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v3.9 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v3.8: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v3.9: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -327,7 +327,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v3.8</div>
+  <div class="brand">PLAKOR VISION v3.9</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -512,6 +512,7 @@
           <option value="OK">양품(OK)만 보기</option>
         </select>
         <button class="btn btn-ok" onclick="exportCSV()">📊 엑셀(CSV)</button>
+        <button class="btn btn-warn" onclick="exportPhotoReportHTML()">🖼️ 사진포함 보고서</button>
         <button class="btn btn-primary" onclick="exportDBFile()">💾 .DB 백업</button>
       </div>
     </div>
@@ -874,10 +875,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v3_8', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v3_8' });
+        await sqlite.createConnection({ database: 'fastener_check_v3_9', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v3_9' });
         await sqlite.execute({
-          database: 'fastener_check_v3_8',
+          database: 'fastener_check_v3_9',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -889,7 +890,8 @@
             CREATE TABLE IF NOT EXISTS inspection_logs (
               log_id INTEGER PRIMARY KEY AUTOINCREMENT,
               inspected_at TEXT, part_no TEXT, mold_name TEXT,
-              result TEXT, detected_count INTEGER, expected_count INTEGER, missing_points TEXT, ng_img TEXT
+              result TEXT, detected_count INTEGER, expected_count INTEGER, missing_points TEXT, ng_img TEXT,
+              inspect_mode TEXT, standard_info TEXT, detected_info TEXT, ng_reason TEXT, ng_img_name TEXT
             );
           `
         });
@@ -905,19 +907,19 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v3_8', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v3_9', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_8') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
       list.push({
         item_id: Date.now(), mold_name: params[0], part_no: params[1], inspect_mode: params[2],
         colors: params[3], expected_count: params[4], roi_json: params[5],
         barcode_master: params[6], barcode_rule: params[7],
         master_img: params[8], zoom_level: params[9], created_at: params[10]
       });
-      localStorage.setItem('plakor_masters_v3_8', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_8') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
       const idx = list.findIndex(x => x.item_id === params[10]);
       if (idx >= 0) {
         list[idx] = {
@@ -926,29 +928,30 @@
           barcode_master: params[6], barcode_rule: params[7],
           master_img: params[8], zoom_level: params[9]
         };
-        localStorage.setItem('plakor_masters_v3_8', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v3_8') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v3_8', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3_8') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3_9') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
-        result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6], ng_img: params[7] || ''
+        result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6], ng_img: params[7] || '',
+        inspect_mode: params[8] || '', standard_info: params[9] || '', detected_info: params[10] || '', ng_reason: params[11] || '', ng_img_name: params[12] || ''
       });
-      localStorage.setItem('plakor_logs_v3_8', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v3_9', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v3_8', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v3_9', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3_8') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3_8') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3_9') || '[]');
     return [];
   }
 
@@ -1690,15 +1693,53 @@
       triggerNgAlarmAndLock(reasonStr, !barcodeOk);
     }
 
+    const nowStr = new Date().toLocaleString('sv-SE');
+    const modeNameMap = { FASTENER: '화스너', BARCODE: '바코드', BOTH: '복합' };
+    const modeLabel = modeNameMap[mMode] || mMode;
+
+    // 기준내용 (Standard)
+    const stdParts = [];
+    if (mMode === 'FASTENER' || mMode === 'BOTH') {
+      const pts = activeItem.rois.map((_, i) => i + 1).join(',');
+      stdParts.push(`화스너 ${activeItem.expected_count}개(${pts}번)`);
+    }
+    if (mMode === 'BARCODE' || mMode === 'BOTH') {
+      const ruleTxt = (activeItem.barcode_rule === 'CONTAINS') ? '포함' : '일치';
+      stdParts.push(`BC:${activeItem.barcode_master || '-'}(${ruleTxt})`);
+    }
+    const standardInfo = stdParts.join(' | ');
+
+    // 검출내용 (Detected)
+    const detParts = [];
+    if (mMode === 'FASTENER' || mMode === 'BOTH') {
+      const okCnt = activeItem.expected_count - missing.length;
+      detParts.push(`화스너 ${okCnt}개`);
+    }
+    if (barcodeChecked) {
+      detParts.push(`BC:${scannedText}`);
+    }
+    const detectedInfo = detParts.join(' | ');
+
+    // 불량사유 (Reason)
+    const reasonParts = [];
+    if (!fastenerOk) reasonParts.push(`[${missing.join(',')}번] 화스너 누락`);
+    if (!barcodeOk) reasonParts.push(barcodeFailReason);
+    const ngReason = isAllOk ? '-' : reasonParts.join(' / ');
+
+    // 기존 상세내용 호환
     const logNote = [];
     if (!fastenerOk) logNote.push(`누락:${missing.join(',')}`);
     if (barcodeChecked) logNote.push(`BC:${scannedText}`);
 
+    // 불량 사진 파일명 생성 (예: NG_20261218_102635_Qqa.jpg)
+    const safeTs = nowStr.replace(/[-: ]/g, '').slice(0, 14);
+    const safePart = (activeItem.part_no || 'PART').replace(/[^a-zA-Z0-9가-힣_-]/g, '');
+    const ngImgName = isAllOk ? '' : `NG_${safeTs}_${safePart}.jpg`;
     const ngImgData = isAllOk ? '' : captureCompactNgPhoto(missing, barcodeFailReason);
-    const nowStr = new Date().toLocaleString('sv-SE');
+
     await dbRun(
-      `INSERT INTO inspection_logs (inspected_at, part_no, mold_name, result, detected_count, expected_count, missing_points, ng_img) VALUES (?,?,?,?,?,?,?,?)`,
-      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, expectedCount, logNote.join(' | '), ngImgData]
+      `INSERT INTO inspection_logs (inspected_at, part_no, mold_name, result, detected_count, expected_count, missing_points, ng_img, inspect_mode, standard_info, detected_info, ng_reason, ng_img_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, expectedCount, logNote.join(' | '), ngImgData, modeLabel, standardInfo, detectedInfo, ngReason, ngImgName]
     );
     await updateTodayStats();
   }
@@ -1876,9 +1917,11 @@
         ? `<button class="btn-ng-photo" onclick='openNgPhotoModal(${JSON.stringify(l.ng_img)}, ${JSON.stringify("[" + l.mold_name + "] " + l.part_no)}, ${JSON.stringify(l.inspected_at + " · " + (l.missing_points || ""))})'>📷 사진</button>`
         : '';
       div.innerHTML = `
-        <div>
-          <div style="font-weight:bold; font-size:14px;">[${l.mold_name}] ${l.part_no}</div>
-          <div style="font-size:12px; color:#94a3b8;">${l.inspected_at} ${l.missing_points ? '· ' + l.missing_points : ''}</div>
+        <div style="min-width:0; flex:1;">
+          <div style="font-weight:bold; font-size:13px;">[${l.inspect_mode || '검사'}] [${l.mold_name}] ${l.part_no}</div>
+          <div style="font-size:11px; color:#38bdf8; margin-top:2px;">기준: ${l.standard_info || '-'}</div>
+          <div style="font-size:11px; color:#e2e8f0;">검출: ${l.detected_info || l.missing_points || '-'}</div>
+          <div style="font-size:11px; color:${l.result === 'NG' ? '#fca5a5' : '#94a3b8'};">${l.inspected_at}${l.result === 'NG' && l.ng_reason ? ' · 사유: ' + l.ng_reason : ''}</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px;">
           ${photoBtn}
@@ -1892,9 +1935,10 @@
 
   async function exportCSV() {
     const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
-    let csv = '\uFEFF검사일시,금형명,품번,판정,검출수량,기준수량,상세내용\n';
+    let csv = '\uFEFF검사일시,검사유형,금형명,품번,판정,기준수량,검출수량,기준내용,검출내용,불량사유,불량사진파일명\n';
     logs.forEach(l => {
-      csv += `${l.inspected_at},"${l.mold_name}","${l.part_no}",${l.result},${l.detected_count},${l.expected_count},"${l.missing_points || ''}"\n`;
+      const esc = (v) => String(v || '').replace(/"/g, '""');
+      csv += `"${esc(l.inspected_at)}","${esc(l.inspect_mode)}","${esc(l.mold_name)}","${esc(l.part_no)}","${esc(l.result)}",${l.expected_count},${l.detected_count},"${esc(l.standard_info)}","${esc(l.detected_info || l.missing_points)}","${esc(l.ng_reason)}","${esc(l.ng_img_name)}"\n`;
     });
 
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
@@ -1916,15 +1960,81 @@
     }
   }
 
+  
+  // 불량(NG) 사진이 표 안에 직접 포함된 단일 HTML 보고서 내보내기 (PC/모바일 열람 및 PDF 인쇄 가능)
+  async function exportPhotoReportHTML() {
+    const fDate = document.getElementById('filterDate').value;
+    const fRes = document.getElementById('filterResult').value;
+    const allLogs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
+    const logs = allLogs.filter(l => {
+      const matchDate = !fDate || (l.inspected_at || '').startsWith(fDate);
+      const matchRes = fRes === 'ALL' || l.result === fRes;
+      return matchDate && matchRes;
+    });
+
+    const rowsHtml = logs.map(l => {
+      const imgCell = (l.result === 'NG' && l.ng_img)
+        ? `<img src="${l.ng_img}" style="width:140px; border-radius:4px; border:1px solid #ef4444;" /><div style="font-size:10px;color:#64748b;">${l.ng_img_name || ''}</div>`
+        : '-';
+      const badgeColor = l.result === 'OK' ? '#16a34a' : '#dc2626';
+      return `<tr>
+        <td>${l.inspected_at || ''}</td>
+        <td>${l.inspect_mode || '-'}</td>
+        <td>${l.mold_name || ''}</td>
+        <td>${l.part_no || ''}</td>
+        <td style="font-weight:bold;color:${badgeColor};">${l.result} (${l.detected_count}/${l.expected_count})</td>
+        <td>${l.standard_info || '-'}</td>
+        <td>${l.detected_info || l.missing_points || '-'}</td>
+        <td style="color:#b91c1c;">${l.ng_reason || '-'}</td>
+        <td style="text-align:center;">${imgCell}</td>
+      </tr>`;
+    }).join('');
+
+    const reportHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>PLAKOR 검사기록 보고서 (${fDate || '전체'})</title>
+    <style>
+      body{font-family:'Malgun Gothic',sans-serif;padding:20px;color:#0f172a;}
+      h2{margin-bottom:6px;} .meta{font-size:12px;color:#475569;margin-bottom:14px;}
+      table{width:100%;border-collapse:collapse;font-size:12px;}
+      th,td{border:1px solid #cbd5e1;padding:6px 8px;vertical-align:middle;text-align:left;}
+      th{background:#0f172a;color:#fff;}
+      tr:nth-child(even){background:#f8fafc;}
+      @media print{ .no-print{display:none;} }
+    </style></head><body>
+    <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()" style="padding:8px 14px;font-weight:bold;cursor:pointer;">🖨️ 인쇄 / PDF 저장</button></div>
+    <h2>PLAKOR 비전 검사기록 보고서</h2>
+    <div class="meta">조회일자: ${fDate || '전체'} | 필터: ${fRes} | 총 ${logs.length}건</div>
+    <table><thead><tr>
+      <th>검사일시</th><th>유형</th><th>금형명</th><th>품번</th><th>판정</th><th>기준내용</th><th>검출내용</th><th>불량사유</th><th>불량사진</th>
+    </tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+
+    const fileName = `PLAKOR_검사보고서_${fDate || new Date().toISOString().slice(0,10)}.html`;
+    if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
+      const res = await window.Capacitor.Plugins.Filesystem.writeFile({
+        path: fileName, data: reportHtml, directory: 'DOCUMENTS', encoding: 'utf8'
+      });
+      if (window.Capacitor.Plugins.Share) {
+        await window.Capacitor.Plugins.Share.share({ title: '검사기록 사진포함 보고서', url: res.uri });
+      } else {
+        alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+      }
+    } else {
+      const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = fileName;
+      a.click();
+    }
+  }
+
   async function exportDBFile() {
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v3_8SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v3_9SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3_8SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3_9SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -1944,7 +2054,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_8') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_9') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -1959,7 +2069,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v3_8', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v3_9', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
