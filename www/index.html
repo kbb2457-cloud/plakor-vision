@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v4.0 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v4.1 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v4.0: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v4.1: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -327,7 +327,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v4.0</div>
+  <div class="brand">PLAKOR VISION v4.1</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -880,10 +880,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v4_0', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v4_0' });
+        await sqlite.createConnection({ database: 'fastener_check_v4_1', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v4_1' });
         await sqlite.execute({
-          database: 'fastener_check_v4_0',
+          database: 'fastener_check_v4_1',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -912,10 +912,10 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v4_0', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v4_1', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_1') || '[]');
       list.push({
         item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
         mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
@@ -923,9 +923,9 @@
         barcode_master: params[7], barcode_rule: params[8],
         master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_1', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_1') || '[]');
       const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
@@ -935,30 +935,30 @@
           barcode_master: params[7], barcode_rule: params[8],
           master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v4_1', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_1') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_1', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_0') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_1') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
         result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
         inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v4_0', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v4_1', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v4_0', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v4_1', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_0') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_1') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_1') || '[]');
     return [];
   }
 
@@ -1963,23 +1963,29 @@
       csv += `"${esc(l.inspected_at)}","${esc(l.inspect_mode)}","${esc(l.car_model || l.mold_name)}","${esc(l.part_no)}","${esc(l.part_name)}","${esc(l.result)}",${l.expected_count},${l.detected_count},"${esc(l.standard_info)}","${esc(l.detected_info || l.missing_points)}","${esc(l.ng_reason)}","${esc(l.ng_img_name)}"\n`;
     });
 
-    if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
-      const fileName = `PLAKOR_검사기록_${new Date().toISOString().slice(0,10)}.csv`;
-      const res = await window.Capacitor.Plugins.Filesystem.writeFile({
-        path: fileName, data: csv, directory: 'DOCUMENTS', encoding: 'utf8'
-      });
-      if (window.Capacitor.Plugins.Share) {
-        await window.Capacitor.Plugins.Share.share({ title: '검사기록 엑셀 내보내기', url: res.uri });
-      } else {
-        alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+    const fileName = `PLAKOR_검사기록_${new Date().toISOString().slice(0,10)}.csv`;
+    try {
+      if (isNativeCapacitor && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+        const res = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: fileName, data: csv, directory: 'DOCUMENTS', encoding: 'utf8'
+        });
+        if (window.Capacitor.Plugins.Share) {
+          await window.Capacitor.Plugins.Share.share({ title: '검사기록 엑셀 내보내기', url: res.uri });
+        } else {
+          alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+        }
+        return;
       }
-    } else {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `PLAKOR_검사기록_${new Date().toISOString().slice(0,10)}.csv`;
-      a.click();
+    } catch (e) {
+      console.error('Native CSV export error:', e);
     }
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
 
   
@@ -2054,7 +2060,7 @@
     <table id="rTable"><thead><tr>
       <th>검사일시</th><th>유형</th><th>차종</th><th>품번</th><th>품명</th><th>판정</th><th>기준내용</th><th>검출내용</th><th>불량사유</th><th>불량사진</th>
     </tr></thead><tbody>${rowsHtml}</tbody></table>
-    <script>
+    <' + 'script>
       function filterReport(){
         const kw = document.getElementById('rSearch').value.trim().toLowerCase();
         const car = document.getElementById('rCar').value;
@@ -2082,36 +2088,42 @@
         filterReport();
       }
       filterReport();
-    <\/script></body></html>`;
+    <' + '/script></body></html>`;
 
     const fileName = `PLAKOR_검사보고서_${fDate || new Date().toISOString().slice(0,10)}.html`;
-    if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
-      const res = await window.Capacitor.Plugins.Filesystem.writeFile({
-        path: fileName, data: reportHtml, directory: 'DOCUMENTS', encoding: 'utf8'
-      });
-      if (window.Capacitor.Plugins.Share) {
-        await window.Capacitor.Plugins.Share.share({ title: '검사기록 사진포함 보고서', url: res.uri });
-      } else {
-        alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+    try {
+      if (isNativeCapacitor && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem) {
+        const res = await window.Capacitor.Plugins.Filesystem.writeFile({
+          path: fileName, data: reportHtml, directory: 'DOCUMENTS', encoding: 'utf8'
+        });
+        if (window.Capacitor.Plugins.Share) {
+          await window.Capacitor.Plugins.Share.share({ title: '검사기록 사진포함 보고서', url: res.uri });
+        } else {
+          alert('내문서(Documents) 폴더에 저장됨: ' + fileName);
+        }
+        return;
       }
-    } else {
-      const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = fileName;
-      a.click();
+    } catch (e) {
+      console.error('Native HTML report export error:', e);
     }
+    const blob = new Blob([reportHtml], { type: 'text/html;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
 
   async function exportDBFile() {
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v4_0SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v4_1SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_0SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_1SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2131,7 +2143,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_0') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_1') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2146,7 +2158,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v4_0', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v4_1', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
