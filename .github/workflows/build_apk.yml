@@ -35,11 +35,14 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: 6. Inject CAMERA Permission & Force Landscape Orientation
+      - name: 6. Inject CAMERA Permission, Landscape Orientation & Volume Key Trigger
         run: |
-          cat << 'EOF' > fix_manifest.py
-          path = "android/app/src/main/AndroidManifest.xml"
-          with open(path, "r", encoding="utf-8") as f:
+          cat << 'EOF' > patch_android.py
+          import os, glob
+
+          # 1) AndroidManifest.xml: CAMERA permission & landscape lock
+          manifest_path = "android/app/src/main/AndroidManifest.xml"
+          with open(manifest_path, "r", encoding="utf-8") as f:
               xml = f.read()
           if "android.permission.CAMERA" not in xml:
               xml = xml.replace(
@@ -53,11 +56,53 @@ jobs:
                   'android:name=".MainActivity" android:screenOrientation="landscape"',
                   1
               )
-          with open(path, "w", encoding="utf-8") as f:
+          with open(manifest_path, "w", encoding="utf-8") as f:
               f.write(xml)
           print("AndroidManifest.xml updated OK")
+
+          # 2) MainActivity.java: Intercept Bluetooth Remote Volume Up/Down and trigger WebView inspection
+          java_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
+          if not java_files:
+              raise FileNotFoundError("MainActivity.java not found")
+          main_java_path = java_files[0]
+          with open(main_java_path, "r", encoding="utf-8") as f:
+              code = f.read()
+
+          if "KEYCODE_VOLUME_UP" not in code:
+              # Add KeyEvent import if missing
+              if "import android.view.KeyEvent;" not in code:
+                  code = code.replace(
+                      "import com.getcapacitor.BridgeActivity;",
+                      "import android.view.KeyEvent;\nimport com.getcapacitor.BridgeActivity;",
+                      1
+                  )
+              override_code = '''
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent event) {
+                  int keyCode = event.getKeyCode();
+                  if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                          runOnUiThread(() -> {
+                              if (getBridge() != null && getBridge().getWebView() != null) {
+                                  String keyName = (keyCode == KeyEvent.KEYCODE_VOLUME_UP) ? "VolumeUp" : "VolumeDown";
+                                  String js = "if (typeof flashRemoteBadge === 'function') flashRemoteBadge('" + keyName + "'); if (typeof handleRemoteButtonPress === 'function') handleRemoteButtonPress();";
+                                  getBridge().getWebView().evaluateJavascript(js, null);
+                              }
+                          });
+                      }
+                      return true; // 음량 조절 차단
+                  }
+                  return super.dispatchKeyEvent(event);
+              }
+          }'''
+              last_brace = code.rfind("}")
+              if last_brace != -1:
+                  code = code[:last_brace] + override_code
+              with open(main_java_path, "w", encoding="utf-8") as f:
+                  f.write(code)
+              print("MainActivity.java patched OK:", main_java_path)
           EOF
-          python3 fix_manifest.py
+          python3 patch_android.py
           cat android/app/src/main/AndroidManifest.xml
 
       - name: 7. Build Debug APK
