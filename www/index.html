@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v3.9 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v4.0 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v3.9: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v4.0: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -327,7 +327,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v3.9</div>
+  <div class="brand">PLAKOR VISION v4.0</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -453,13 +453,17 @@
 
           <div class="btn-row">
             <div>
-              <label>금형 / 차종명</label>
-              <input type="text" id="regMold" placeholder="예: ZN 범퍼" />
+              <label>차종</label>
+              <input type="text" id="regCarModel" placeholder="예: ZN / CN7" />
             </div>
             <div>
               <label>품번 (Part No)</label>
               <input type="text" id="regPartNo" placeholder="예: 86513-XXX" />
             </div>
+          </div>
+          <div>
+            <label>품명</label>
+            <input type="text" id="regPartName" placeholder="예: 범퍼 브라켓 LH" />
           </div>
 
           <!-- 화스너 색상 설정 영역 -->
@@ -511,6 +515,7 @@
           <option value="NG">불량(NG)만 보기</option>
           <option value="OK">양품(OK)만 보기</option>
         </select>
+        <input type="text" id="filterKeyword" placeholder="차종 / 품번 / 품명 / 사유 검색" oninput="loadLogs()" style="flex:1.6;" />
         <button class="btn btn-ok" onclick="exportCSV()">📊 엑셀(CSV)</button>
         <button class="btn btn-warn" onclick="exportPhotoReportHTML()">🖼️ 사진포함 보고서</button>
         <button class="btn btn-primary" onclick="exportDBFile()">💾 .DB 백업</button>
@@ -875,21 +880,21 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v3_9', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v3_9' });
+        await sqlite.createConnection({ database: 'fastener_check_v4_0', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v4_0' });
         await sqlite.execute({
-          database: 'fastener_check_v3_9',
+          database: 'fastener_check_v4_0',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
-              mold_name TEXT, part_no TEXT, inspect_mode TEXT DEFAULT 'FASTENER',
+              mold_name TEXT, car_model TEXT, part_no TEXT, part_name TEXT, inspect_mode TEXT DEFAULT 'FASTENER',
               colors TEXT, expected_count INTEGER, roi_json TEXT,
               barcode_master TEXT, barcode_rule TEXT DEFAULT 'EXACT',
               master_img TEXT, zoom_level REAL DEFAULT 1.0, created_at TEXT
             );
             CREATE TABLE IF NOT EXISTS inspection_logs (
               log_id INTEGER PRIMARY KEY AUTOINCREMENT,
-              inspected_at TEXT, part_no TEXT, mold_name TEXT,
+              inspected_at TEXT, car_model TEXT, part_no TEXT, part_name TEXT, mold_name TEXT,
               result TEXT, detected_count INTEGER, expected_count INTEGER, missing_points TEXT, ng_img TEXT,
               inspect_mode TEXT, standard_info TEXT, detected_info TEXT, ng_reason TEXT, ng_img_name TEXT
             );
@@ -907,51 +912,53 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v3_9', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v4_0', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
       list.push({
-        item_id: Date.now(), mold_name: params[0], part_no: params[1], inspect_mode: params[2],
-        colors: params[3], expected_count: params[4], roi_json: params[5],
-        barcode_master: params[6], barcode_rule: params[7],
-        master_img: params[8], zoom_level: params[9], created_at: params[10]
+        item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
+        mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
+        inspect_mode: params[3], colors: params[4], expected_count: params[5], roi_json: params[6],
+        barcode_master: params[7], barcode_rule: params[8],
+        master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
-      const idx = list.findIndex(x => x.item_id === params[10]);
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
+      const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
-          ...list[idx], mold_name: params[0], part_no: params[1], inspect_mode: params[2],
-          colors: params[3], expected_count: params[4], roi_json: params[5],
-          barcode_master: params[6], barcode_rule: params[7],
-          master_img: params[8], zoom_level: params[9]
+          ...list[idx], car_model: params[0], part_no: params[1], part_name: params[2],
+          mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
+          inspect_mode: params[3], colors: params[4], expected_count: params[5], roi_json: params[6],
+          barcode_master: params[7], barcode_rule: params[8],
+          master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v3_9', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_0', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v3_9') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_0') || '[]');
       logs.unshift({
-        log_id: Date.now(), inspected_at: params[0], part_no: params[1], mold_name: params[2],
-        result: params[3], detected_count: params[4], expected_count: params[5], missing_points: params[6], ng_img: params[7] || '',
-        inspect_mode: params[8] || '', standard_info: params[9] || '', detected_info: params[10] || '', ng_reason: params[11] || '', ng_img_name: params[12] || ''
+        log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
+        result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
+        inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v3_9', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v4_0', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v3_9', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v4_0', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v3_9') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v3_9') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_0') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_0') || '[]');
     return [];
   }
 
@@ -1210,8 +1217,9 @@
     editingItemId = null;
     document.getElementById('regModeBadge').innerText = '신규 마스터 등록';
     document.getElementById('regModeBadge').style.color = '#38bdf8';
-    document.getElementById('regMold').value = '';
+    document.getElementById('regCarModel').value = '';
     document.getElementById('regPartNo').value = '';
+    document.getElementById('regPartName').value = '';
     document.getElementById('regBarcodeValue').value = '';
     tempRois = [];
     isLivePreview = true;
@@ -1226,10 +1234,13 @@
     if (!item) return;
 
     editingItemId = item.item_id;
-    document.getElementById('regModeBadge').innerText = `수정: ${item.mold_name}`;
+    const eCar = item.car_model || item.mold_name || '';
+    const eName = item.part_name || '';
+    document.getElementById('regModeBadge').innerText = `수정: ${eCar} ${eName}`;
     document.getElementById('regModeBadge').style.color = '#facc15';
-    document.getElementById('regMold').value = item.mold_name;
-    document.getElementById('regPartNo').value = item.part_no;
+    document.getElementById('regCarModel').value = eCar;
+    document.getElementById('regPartNo').value = item.part_no || '';
+    document.getElementById('regPartName').value = eName;
     document.getElementById('regBarcodeValue').value = item.barcode_master || '';
     document.getElementById('regBarcodeMatchRule').value = item.barcode_rule || 'EXACT';
 
@@ -1267,13 +1278,15 @@
   }
 
   async function saveMasterItem() {
-    const mold = document.getElementById('regMold').value.trim();
+    const carModel = document.getElementById('regCarModel').value.trim();
     const partNo = document.getElementById('regPartNo').value.trim();
+    const partName = document.getElementById('regPartName').value.trim();
+    const mold = carModel + (partName ? ' ' + partName : '');
     const colors = Array.from(document.querySelectorAll('#colorChips .chip.selected')).map(el => el.dataset.color).join(',');
     const barcodeMaster = document.getElementById('regBarcodeValue').value.trim();
     const barcodeRule = document.getElementById('regBarcodeMatchRule').value;
 
-    if (!mold || !partNo) return alert('금형명과 품번을 입력하세요.');
+    if (!carModel || !partNo || !partName) return alert('차종, 품번, 품명을 모두 입력하세요.');
 
     if (regInspectMode === 'FASTENER' || regInspectMode === 'BOTH') {
       if (colors.length === 0) return alert('검출할 화스너 색상을 1개 이상 선택하세요.');
@@ -1298,16 +1311,16 @@
 
     if (editingItemId) {
       await dbRun(
-        `UPDATE master_items SET mold_name=?, part_no=?, inspect_mode=?, colors=?, expected_count=?, roi_json=?, barcode_master=?, barcode_rule=?, master_img=?, zoom_level=? WHERE item_id=?`,
-        [mold, partNo, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, editingItemId]
+        `UPDATE master_items SET car_model=?, part_no=?, part_name=?, inspect_mode=?, colors=?, expected_count=?, roi_json=?, barcode_master=?, barcode_rule=?, master_img=?, zoom_level=? WHERE item_id=?`,
+        [carModel, partNo, partName, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, editingItemId]
       );
-      alert(`[${mold} / ${partNo}] 마스터 수정 완료!`);
+      alert(`[${carModel} | ${partNo} | ${partName}] 마스터 수정 완료!`);
     } else {
       await dbRun(
-        `INSERT INTO master_items (mold_name, part_no, inspect_mode, colors, expected_count, roi_json, barcode_master, barcode_rule, master_img, zoom_level, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
-        [mold, partNo, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, new Date().toISOString()]
+        `INSERT INTO master_items (car_model, part_no, part_name, inspect_mode, colors, expected_count, roi_json, barcode_master, barcode_rule, master_img, zoom_level, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        [carModel, partNo, partName, regInspectMode, colors, expectedCnt, JSON.stringify(tempRois), barcodeMaster, barcodeRule, imgDataUrl, currentZoom, new Date().toISOString()]
       );
-      alert(`[${mold} / ${partNo}] 마스터 신규 등록 완료!`);
+      alert(`[${carModel} | ${partNo} | ${partName}] 마스터 신규 등록 완료!`);
     }
 
     const savedId = editingItemId;
@@ -1331,9 +1344,11 @@
     masterItems.forEach(item => {
       const mMode = item.inspect_mode || 'FASTENER';
       const zTxt = item.zoom_level ? ` · ${Number(item.zoom_level).toFixed(1)}x` : '';
+      const cModel = item.car_model || item.mold_name || '-';
+      const pName = item.part_name || '-';
       const opt = document.createElement('option');
       opt.value = item.item_id;
-      opt.innerText = `[${modeLabels[mMode]}] ${item.mold_name} (${item.part_no}${zTxt})`;
+      opt.innerText = `[${modeLabels[mMode]}] [${cModel}] ${item.part_no} · ${pName}${zTxt}`;
       sel.appendChild(opt);
 
       const row = document.createElement('div');
@@ -1344,7 +1359,7 @@
 
       row.innerHTML = `
         <div>
-          <div style="font-weight:bold; font-size:14px;">[${modeLabels[mMode]}] ${item.mold_name} · ${item.part_no}</div>
+          <div style="font-weight:bold; font-size:13px;">[${modeLabels[mMode]}] [${cModel}] ${item.part_no} · ${pName}</div>
           <div style="font-size:12px; color:#94a3b8;">${subInfo}${zTxt}</div>
         </div>
         <div style="display:flex; gap:6px;">
@@ -1737,9 +1752,11 @@
     const ngImgName = isAllOk ? '' : `NG_${safeTs}_${safePart}.jpg`;
     const ngImgData = isAllOk ? '' : captureCompactNgPhoto(missing, barcodeFailReason);
 
+    const logCar = activeItem.car_model || activeItem.mold_name || '';
+    const logName = activeItem.part_name || '';
     await dbRun(
-      `INSERT INTO inspection_logs (inspected_at, part_no, mold_name, result, detected_count, expected_count, missing_points, ng_img, inspect_mode, standard_info, detected_info, ng_reason, ng_img_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [nowStr, activeItem.part_no, activeItem.mold_name, isAllOk ? 'OK' : 'NG', detectedCount, expectedCount, logNote.join(' | '), ngImgData, modeLabel, standardInfo, detectedInfo, ngReason, ngImgName]
+      `INSERT INTO inspection_logs (inspected_at, car_model, part_no, part_name, mold_name, result, detected_count, expected_count, missing_points, ng_img, inspect_mode, standard_info, detected_info, ng_reason, ng_img_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [nowStr, logCar, activeItem.part_no, logName, activeItem.mold_name || logCar, isAllOk ? 'OK' : 'NG', detectedCount, expectedCount, logNote.join(' | '), ngImgData, modeLabel, standardInfo, detectedInfo, ngReason, ngImgName]
     );
     await updateTodayStats();
   }
@@ -1900,25 +1917,30 @@
   async function loadLogs() {
     const fDate = document.getElementById('filterDate').value;
     const fRes = document.getElementById('filterResult').value;
+    const fKw = (document.getElementById('filterKeyword') ? document.getElementById('filterKeyword').value : '').trim().toLowerCase();
     const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
     const listDiv = document.getElementById('logList');
     listDiv.innerHTML = '';
 
     const filtered = logs.filter(l => {
-      const matchDate = !fDate || l.inspected_at.startsWith(fDate);
+      const matchDate = !fDate || (l.inspected_at || '').startsWith(fDate);
       const matchRes = fRes === 'ALL' || l.result === fRes;
-      return matchDate && matchRes;
+      const hay = `${l.car_model || ''} ${l.part_no || ''} ${l.part_name || ''} ${l.mold_name || ''} ${l.inspect_mode || ''} ${l.standard_info || ''} ${l.detected_info || ''} ${l.ng_reason || ''}`.toLowerCase();
+      const matchKw = !fKw || hay.includes(fKw);
+      return matchDate && matchRes && matchKw;
     });
 
     filtered.slice(0, 200).forEach(l => {
+      const cModel = l.car_model || l.mold_name || '-';
+      const pName = l.part_name || '-';
       const div = document.createElement('div');
       div.className = `log-item ${l.result === 'NG' ? 'ng' : ''}`;
       const photoBtn = (l.result === 'NG' && l.ng_img)
-        ? `<button class="btn-ng-photo" onclick='openNgPhotoModal(${JSON.stringify(l.ng_img)}, ${JSON.stringify("[" + l.mold_name + "] " + l.part_no)}, ${JSON.stringify(l.inspected_at + " · " + (l.missing_points || ""))})'>📷 사진</button>`
+        ? `<button class="btn-ng-photo" onclick='openNgPhotoModal(${JSON.stringify(l.ng_img)}, ${JSON.stringify("[" + cModel + "] " + l.part_no + " · " + pName)}, ${JSON.stringify(l.inspected_at + " · " + (l.ng_reason || l.missing_points || ""))})'>📷 사진</button>`
         : '';
       div.innerHTML = `
         <div style="min-width:0; flex:1;">
-          <div style="font-weight:bold; font-size:13px;">[${l.inspect_mode || '검사'}] [${l.mold_name}] ${l.part_no}</div>
+          <div style="font-weight:bold; font-size:13px;">[${l.inspect_mode || '검사'}] [${cModel}] ${l.part_no} · ${pName}</div>
           <div style="font-size:11px; color:#38bdf8; margin-top:2px;">기준: ${l.standard_info || '-'}</div>
           <div style="font-size:11px; color:#e2e8f0;">검출: ${l.detected_info || l.missing_points || '-'}</div>
           <div style="font-size:11px; color:${l.result === 'NG' ? '#fca5a5' : '#94a3b8'};">${l.inspected_at}${l.result === 'NG' && l.ng_reason ? ' · 사유: ' + l.ng_reason : ''}</div>
@@ -1935,10 +1957,10 @@
 
   async function exportCSV() {
     const logs = await dbQuery(`SELECT * FROM inspection_logs ORDER BY log_id DESC`);
-    let csv = '\uFEFF검사일시,검사유형,금형명,품번,판정,기준수량,검출수량,기준내용,검출내용,불량사유,불량사진파일명\n';
+    let csv = '\uFEFF검사일시,검사유형,차종,품번,품명,판정,기준수량,검출수량,기준내용,검출내용,불량사유,불량사진파일명\n';
     logs.forEach(l => {
       const esc = (v) => String(v || '').replace(/"/g, '""');
-      csv += `"${esc(l.inspected_at)}","${esc(l.inspect_mode)}","${esc(l.mold_name)}","${esc(l.part_no)}","${esc(l.result)}",${l.expected_count},${l.detected_count},"${esc(l.standard_info)}","${esc(l.detected_info || l.missing_points)}","${esc(l.ng_reason)}","${esc(l.ng_img_name)}"\n`;
+      csv += `"${esc(l.inspected_at)}","${esc(l.inspect_mode)}","${esc(l.car_model || l.mold_name)}","${esc(l.part_no)}","${esc(l.part_name)}","${esc(l.result)}",${l.expected_count},${l.detected_count},"${esc(l.standard_info)}","${esc(l.detected_info || l.missing_points)}","${esc(l.ng_reason)}","${esc(l.ng_img_name)}"\n`;
     });
 
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
@@ -1961,7 +1983,7 @@
   }
 
   
-  // 불량(NG) 사진이 표 안에 직접 포함된 단일 HTML 보고서 내보내기 (PC/모바일 열람 및 PDF 인쇄 가능)
+  // 불량(NG) 사진이 표 안에 직접 포함된 단일 HTML 보고서 내보내기 (차종/품번/품명 분리 + 실시간 검색/필터 내장)
   async function exportPhotoReportHTML() {
     const fDate = document.getElementById('filterDate').value;
     const fRes = document.getElementById('filterResult').value;
@@ -1972,40 +1994,95 @@
       return matchDate && matchRes;
     });
 
+    const carModels = Array.from(new Set(logs.map(l => l.car_model || l.mold_name || '').filter(Boolean))).sort();
+    const carOpts = carModels.map(c => `<option value="${c}">${c}</option>`).join('');
+
     const rowsHtml = logs.map(l => {
-      const imgCell = (l.result === 'NG' && l.ng_img)
+      const cModel = l.car_model || l.mold_name || '-';
+      const pNo = l.part_no || '-';
+      const pName = l.part_name || '-';
+      const iMode = l.inspect_mode || '-';
+      const resVal = l.result || '';
+      const stdInfo = l.standard_info || '-';
+      const detInfo = l.detected_info || l.missing_points || '-';
+      const reason = l.ng_reason || '-';
+      const imgCell = (resVal === 'NG' && l.ng_img)
         ? `<img src="${l.ng_img}" style="width:140px; border-radius:4px; border:1px solid #ef4444;" /><div style="font-size:10px;color:#64748b;">${l.ng_img_name || ''}</div>`
         : '-';
-      const badgeColor = l.result === 'OK' ? '#16a34a' : '#dc2626';
-      return `<tr>
+      const badgeColor = resVal === 'OK' ? '#16a34a' : '#dc2626';
+      return `<tr data-car="${cModel}" data-mode="${iMode}" data-result="${resVal}">
         <td>${l.inspected_at || ''}</td>
-        <td>${l.inspect_mode || '-'}</td>
-        <td>${l.mold_name || ''}</td>
-        <td>${l.part_no || ''}</td>
-        <td style="font-weight:bold;color:${badgeColor};">${l.result} (${l.detected_count}/${l.expected_count})</td>
-        <td>${l.standard_info || '-'}</td>
-        <td>${l.detected_info || l.missing_points || '-'}</td>
-        <td style="color:#b91c1c;">${l.ng_reason || '-'}</td>
+        <td>${iMode}</td>
+        <td>${cModel}</td>
+        <td>${pNo}</td>
+        <td>${pName}</td>
+        <td style="font-weight:bold;color:${badgeColor};">${resVal} (${l.detected_count}/${l.expected_count})</td>
+        <td>${stdInfo}</td>
+        <td>${detInfo}</td>
+        <td style="color:#b91c1c;">${reason}</td>
         <td style="text-align:center;">${imgCell}</td>
       </tr>`;
     }).join('');
 
     const reportHtml = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>PLAKOR 검사기록 보고서 (${fDate || '전체'})</title>
     <style>
-      body{font-family:'Malgun Gothic',sans-serif;padding:20px;color:#0f172a;}
-      h2{margin-bottom:6px;} .meta{font-size:12px;color:#475569;margin-bottom:14px;}
+      body{font-family:'Malgun Gothic',sans-serif;padding:20px;color:#0f172a;background:#fff;}
+      h2{margin:0 0 6px 0;} .meta{font-size:12px;color:#475569;margin-bottom:12px;}
+      .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;margin-bottom:12px;}
+      .toolbar input,.toolbar select,.toolbar button{padding:7px 10px;border:1px solid #94a3b8;border-radius:6px;font-size:13px;}
+      .toolbar input{flex:1;min-width:200px;}
+      .toolbar button{background:#0f172a;color:#fff;font-weight:bold;cursor:pointer;border:none;}
+      .toolbar button.reset-btn{background:#64748b;}
+      .summary{font-size:12px;font-weight:bold;color:#1e293b;margin-left:auto;}
       table{width:100%;border-collapse:collapse;font-size:12px;}
       th,td{border:1px solid #cbd5e1;padding:6px 8px;vertical-align:middle;text-align:left;}
-      th{background:#0f172a;color:#fff;}
+      th{background:#0f172a;color:#fff;white-space:nowrap;}
       tr:nth-child(even){background:#f8fafc;}
-      @media print{ .no-print{display:none;} }
+      @media print{ .no-print{display:none !important;} }
     </style></head><body>
-    <div class="no-print" style="margin-bottom:12px;"><button onclick="window.print()" style="padding:8px 14px;font-weight:bold;cursor:pointer;">🖨️ 인쇄 / PDF 저장</button></div>
     <h2>PLAKOR 비전 검사기록 보고서</h2>
-    <div class="meta">조회일자: ${fDate || '전체'} | 필터: ${fRes} | 총 ${logs.length}건</div>
-    <table><thead><tr>
-      <th>검사일시</th><th>유형</th><th>금형명</th><th>품번</th><th>판정</th><th>기준내용</th><th>검출내용</th><th>불량사유</th><th>불량사진</th>
-    </tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    <div class="meta">조회일자: ${fDate || '전체'} | 기본필터: ${fRes}</div>
+    <div class="toolbar no-print">
+      <input type="text" id="rSearch" placeholder="차종, 품번, 품명, 바코드, 불량사유 검색..." oninput="filterReport()" />
+      <select id="rCar" onchange="filterReport()"><option value="">전체 차종</option>${carOpts}</select>
+      <select id="rMode" onchange="filterReport()"><option value="">전체 유형</option><option value="화스너">화스너</option><option value="바코드">바코드</option><option value="복합">복합</option></select>
+      <select id="rResult" onchange="filterReport()"><option value="">전체 판정</option><option value="OK">OK</option><option value="NG">NG</option></select>
+      <button type="button" class="reset-btn" onclick="resetFilter()">초기화</button>
+      <button type="button" onclick="window.print()">🖨️ 인쇄 / PDF 저장</button>
+      <span class="summary" id="rSummary"></span>
+    </div>
+    <table id="rTable"><thead><tr>
+      <th>검사일시</th><th>유형</th><th>차종</th><th>품번</th><th>품명</th><th>판정</th><th>기준내용</th><th>검출내용</th><th>불량사유</th><th>불량사진</th>
+    </tr></thead><tbody>${rowsHtml}</tbody></table>
+    <script>
+      function filterReport(){
+        const kw = document.getElementById('rSearch').value.trim().toLowerCase();
+        const car = document.getElementById('rCar').value;
+        const mode = document.getElementById('rMode').value;
+        const res = document.getElementById('rResult').value;
+        const rows = document.querySelectorAll('#rTable tbody tr');
+        let shown = 0, ok = 0, ng = 0;
+        rows.forEach(tr => {
+          const okCar = !car || tr.dataset.car === car;
+          const okMode = !mode || tr.dataset.mode === mode;
+          const okRes = !res || tr.dataset.result === res;
+          const okKw = !kw || tr.innerText.toLowerCase().includes(kw);
+          const show = okCar && okMode && okRes && okKw;
+          tr.style.display = show ? '' : 'none';
+          if(show){ shown++; if(tr.dataset.result === 'OK') ok++; if(tr.dataset.result === 'NG') ng++; }
+        });
+        const rate = shown > 0 ? ((ng / shown) * 100).toFixed(1) : '0.0';
+        document.getElementById('rSummary').innerText = '표시 ' + shown + '/' + rows.length + '건 (OK ' + ok + ' · NG ' + ng + ' · 불량률 ' + rate + '%)';
+      }
+      function resetFilter(){
+        document.getElementById('rSearch').value = '';
+        document.getElementById('rCar').value = '';
+        document.getElementById('rMode').value = '';
+        document.getElementById('rResult').value = '';
+        filterReport();
+      }
+      filterReport();
+    <\/script></body></html>`;
 
     const fileName = `PLAKOR_검사보고서_${fDate || new Date().toISOString().slice(0,10)}.html`;
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem) {
@@ -2030,11 +2107,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v3_9SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v4_0SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v3_9SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_0SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2054,7 +2131,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v3_9') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_0') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2069,7 +2146,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v3_9', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v4_0', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
