@@ -35,7 +35,7 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: 6. Inject CAMERA Permission, Landscape Orientation & Volume Key Trigger
+      - name: 6. Inject CAMERA Permission, Landscape, Volume Key & Clean Back Exit
         run: |
           cat << 'EOF' > patch_android.py
           import os, glob
@@ -60,7 +60,7 @@ jobs:
               f.write(xml)
           print("AndroidManifest.xml updated OK")
 
-          # 2) MainActivity.java: Intercept Bluetooth Remote Volume Up/Down and trigger WebView inspection
+          # 2) MainActivity.java: Volume key trigger + Clean Exit on Back button
           java_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
           if not java_files:
               raise FileNotFoundError("MainActivity.java not found")
@@ -68,14 +68,14 @@ jobs:
           with open(main_java_path, "r", encoding="utf-8") as f:
               code = f.read()
 
-          if "KEYCODE_VOLUME_UP" not in code:
-              # Add KeyEvent import if missing
-              if "import android.view.KeyEvent;" not in code:
-                  code = code.replace(
-                      "import com.getcapacitor.BridgeActivity;",
-                      "import android.view.KeyEvent;\nimport com.getcapacitor.BridgeActivity;",
-                      1
-                  )
+          if "import android.view.KeyEvent;" not in code:
+              code = code.replace(
+                  "import com.getcapacitor.BridgeActivity;",
+                  "import android.view.KeyEvent;\nimport android.os.Process;\nimport com.getcapacitor.BridgeActivity;",
+                  1
+              )
+
+          if "dispatchKeyEvent" not in code:
               override_code = '''
               @Override
               public boolean dispatchKeyEvent(KeyEvent event) {
@@ -93,6 +93,28 @@ jobs:
                       return true; // 음량 조절 차단
                   }
                   return super.dispatchKeyEvent(event);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  // 웹뷰 카메라 트랙 정리 후 앱 및 메모리 프로세스 완전 종료
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().evaluateJavascript("if (typeof stopCamera === 'function') stopCamera();", null);
+                  }
+                  finishAndRemoveTask();
+                  Process.killProcess(Process.myPid());
+                  System.exit(0);
+              }
+
+              @Override
+              public void onResume() {
+                  super.onResume();
+                  // 백그라운드 복귀 시 카메라 자동 재활성화
+                  if (getBridge() != null && getBridge().getWebView() != null) {
+                      getBridge().getWebView().postDelayed(() -> {
+                          getBridge().getWebView().evaluateJavascript("if (typeof ensureCameraAlive === 'function') ensureCameraAlive();", null);
+                      }, 350);
+                  }
               }
           }'''
               last_brace = code.rfind("}")
