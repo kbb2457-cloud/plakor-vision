@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.1 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.2 CameraX Native)
 
 on:
   push:
@@ -436,7 +436,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.1 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.2 OK")
           EOF
           python3 patch_v5.py
 
