@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v4.3 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v4.4 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v4.3: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v4.4: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -295,6 +295,25 @@
       border-radius: 8px; background: #000;
     }
 
+  
+    /* 터치 초점(Tap-to-Focus) 사각형 애니메이션 */
+    .focus-ring {
+      position: absolute;
+      width: 64px; height: 64px;
+      border: 2px solid #facc15;
+      border-radius: 10px;
+      transform: translate(-50%, -50%) scale(1.25);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 9;
+      box-shadow: 0 0 10px rgba(250, 204, 21, 0.7);
+      transition: transform 0.18s ease-out, opacity 0.25s ease-out;
+    }
+    .focus-ring.show {
+      opacity: 1;
+      transform: translate(-50%, -50%) scale(1);
+    }
+
   </style>
 </head>
 <body>
@@ -327,10 +346,11 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v4.3</div>
+  <div class="brand">PLAKOR VISION v4.4</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
+    <button class="btn btn-warn" id="btnFocus" style="padding:4px 8px; font-size:11px;" onclick="triggerAutoFocus(true)">🎯 초점</button>
     <button class="btn btn-gray" id="btnMaskToggle" style="padding:4px 8px; font-size:11px;" onclick="toggleColorMaskDebug()">🔍 필터</button>
     <button class="btn btn-gray" style="padding:4px 8px; font-size:11px;" onclick="switchCamera()">🔄 전환</button>
     <div class="db-badge" id="dbStatus">DB 준비</div>
@@ -342,7 +362,8 @@
   <section id="tab-inspect" class="tab-page active">
     <div class="wide-split">
       <div class="split-left">
-        <div class="cam-wrapper" id="camBox">
+        <div class="cam-wrapper" id="camBox" onclick="handleCamTapToFocus(event)">
+          <div class="focus-ring" id="inspectFocusRing"></div>
           <!-- 검사 화면 하단 반투명 오버레이 줌 바 -->
           <div class="zoom-bar" onclick="event.stopPropagation()">
             <span>🔭 <b id="lblInspectZoom">1.0</b>x</span>
@@ -680,6 +701,81 @@
     if (btn) btn.innerText = isFs ? '🗗 창모드' : '⛶ 전체화면';
   });
 
+  
+  // ==========================================
+  // 스마트폰 하드웨어 자동 초점(AF) 및 터치 초점 제어
+  // ==========================================
+  async function enableContinuousFocus() {
+    if (!videoEl.srcObject) return;
+    const track = videoEl.srcObject.getVideoTracks()[0];
+    if (!track || !track.getCapabilities) return;
+    try {
+      const caps = track.getCapabilities();
+      const adv = {};
+      if (caps.focusMode && caps.focusMode.includes('continuous')) {
+        adv.focusMode = 'continuous';
+      }
+      if (caps.exposureMode && caps.exposureMode.includes('continuous')) {
+        adv.exposureMode = 'continuous';
+      }
+      if (caps.whiteBalanceMode && caps.whiteBalanceMode.includes('continuous')) {
+        adv.whiteBalanceMode = 'continuous';
+      }
+      if (Object.keys(adv).length > 0) {
+        await track.applyConstraints({ advanced: [adv] });
+      }
+    } catch (e) {
+      console.warn('Continuous AF not supported:', e);
+    }
+  }
+
+  async function triggerAutoFocus(showNotice = false) {
+    if (!videoEl.srcObject) {
+      if (showNotice) alert('카메라가 연결되어 있지 않습니다.');
+      return;
+    }
+    const track = videoEl.srcObject.getVideoTracks()[0];
+    if (!track || !track.getCapabilities) return;
+    try {
+      const caps = track.getCapabilities();
+      if (caps.focusMode) {
+        if (caps.focusMode.includes('single-shot')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'single-shot' }] });
+          setTimeout(async () => {
+            if (caps.focusMode.includes('continuous')) {
+              try { await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); } catch (e) {}
+            }
+          }, 500);
+        } else if (caps.focusMode.includes('continuous')) {
+          await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        }
+      }
+      if (showNotice) {
+        const btn = document.getElementById('btnFocus');
+        if (btn) {
+          btn.innerText = '🎯 초점완료';
+          setTimeout(() => { btn.innerText = '🎯 초점'; }, 900);
+        }
+      }
+    } catch (e) {
+      if (showNotice) alert('이 기기의 웹뷰는 수동 재초점 명령을 지원하지 않습니다. 카메라와 제품 거리를 조금 조절해 주세요.');
+    }
+  }
+
+  function handleCamTapToFocus(e) {
+    const box = document.getElementById('camBox');
+    const ring = document.getElementById('inspectFocusRing');
+    if (box && ring) {
+      const rect = box.getBoundingClientRect();
+      ring.style.left = (e.clientX - rect.left) + 'px';
+      ring.style.top = (e.clientY - rect.top) + 'px';
+      ring.classList.add('show');
+      clearTimeout(window._focusRingTimer);
+      window._focusRingTimer = setTimeout(() => ring.classList.remove('show'), 850);
+    }
+    triggerAutoFocus(false);
+  }
+
   async function forceLandscape() {
     try {
       if (screen.orientation && screen.orientation.lock) {
@@ -839,6 +935,8 @@
       testStaticImage = null;
       fallbackEl.classList.remove('show');
 
+      // 스마트폰 자체 자동 초점(AF) / 자동 노출(AE) / 자동 화이트밸런스(AWB) 활성화
+      await enableContinuousFocus();
       await setCameraZoom(currentZoom);
 
       if (isNativeCapacitor && window.Capacitor.Plugins.KeepAwake) {
@@ -880,10 +978,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v4_3', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v4_3' });
+        await sqlite.createConnection({ database: 'fastener_check_v4_4', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v4_4' });
         await sqlite.execute({
-          database: 'fastener_check_v4_3',
+          database: 'fastener_check_v4_4',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -912,10 +1010,10 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v4_3', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v4_4', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_3') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
       list.push({
         item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
         mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
@@ -923,9 +1021,9 @@
         barcode_master: params[7], barcode_rule: params[8],
         master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v4_3', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_3') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
       const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
@@ -935,30 +1033,30 @@
           barcode_master: params[7], barcode_rule: params[8],
           master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v4_3', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_3') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v4_3', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_3') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_4') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
         result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
         inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v4_3', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v4_4', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v4_3', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v4_4', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_3') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_3') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_4') || '[]');
     return [];
   }
 
@@ -2165,11 +2263,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v4_3SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v4_4SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_3SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_4SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2189,7 +2287,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_3') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_4') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2204,7 +2302,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v4_3', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v4_4', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
