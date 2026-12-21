@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.2 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.3 CameraX Native)
 
 on:
   push:
@@ -160,7 +160,7 @@ jobs:
           previewView = new PreviewView(this);
           previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
           previewView.setScaleType(PreviewView.ScaleType.FIT_CENTER);
-          previewView.setLayoutParams(new ViewGroup.LayoutParams(
+          previewView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
           ));
@@ -325,6 +325,28 @@ jobs:
           }
 
           @JavascriptInterface
+          public void setPreviewBounds(float nx, float ny, float nw, float nh) {
+            runOnUiThread(() -> {
+                if (previewView != null && previewView.getParent() instanceof ViewGroup) {
+                    ViewGroup parent = (ViewGroup) previewView.getParent();
+                    int pw = parent.getWidth();
+                    int ph = parent.getHeight();
+                    if (pw <= 0 || ph <= 0) return;
+                    int left = Math.round(nx * pw);
+                    int top = Math.round(ny * ph);
+                    int width = Math.max(1, Math.round(nw * pw));
+                    int height = Math.max(1, Math.round(nh * ph));
+                    ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) previewView.getLayoutParams();
+                    lp.width = width;
+                    lp.height = height;
+                    lp.leftMargin = left;
+                    lp.topMargin = top;
+                    previewView.setLayoutParams(lp);
+                }
+            });
+          }
+
+          @JavascriptInterface
           public void captureAndScanBarcode(String callbackName) {
             if (imageCapture == null) {
                 evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');");
@@ -436,7 +458,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.2 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.3 OK")
           EOF
           python3 patch_v5.py
 
