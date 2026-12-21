@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.0 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.1 CameraX Native)
 
 on:
   push:
@@ -158,23 +158,28 @@ jobs:
           barcodeScanner = BarcodeScanning.getClient();
 
           previewView = new PreviewView(this);
+          previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
           previewView.setScaleType(PreviewView.ScaleType.FIT_CENTER);
-          previewView.setLayoutParams(new FrameLayout.LayoutParams(
+          previewView.setLayoutParams(new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
           ));
-
-          ViewGroup root = findViewById(android.R.id.content);
-          if (root != null) {
-            root.addView(previewView, 0);
-          }
 
           if (getBridge() != null && getBridge().getWebView() != null) {
             WebView wv = getBridge().getWebView();
             wv.setBackgroundColor(Color.TRANSPARENT);
             wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             wv.addJavascriptInterface(new NativeCamBridge(), "NativeCam");
+            ViewGroup wvParent = (wv.getParent() instanceof ViewGroup) ? (ViewGroup) wv.getParent() : findViewById(android.R.id.content);
+            if (wvParent != null) {
+                wvParent.setBackgroundColor(Color.TRANSPARENT);
+                wvParent.addView(previewView, 0);
+            }
+          } else {
+            ViewGroup root = findViewById(android.R.id.content);
+            if (root != null) root.addView(previewView, 0);
           }
+          getWindow().getDecorView().setBackgroundColor(Color.BLACK);
 
           if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCameraX();
@@ -431,7 +436,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.0 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.1 OK")
           EOF
           python3 patch_v5.py
 
