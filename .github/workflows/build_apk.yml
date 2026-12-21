@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.8 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.9 CameraX Native)
 
 on:
   push:
@@ -397,10 +397,11 @@ jobs:
                                         val = barcodes.get(0).getRawValue().trim();
                                     }
                                     Bitmap cropped = cropToAspectRatio(bmp, getPreviewAspectRatio());
-                                    if (cropped != bmp) { bmp.recycle(); bmp = cropped; }
+                                    Bitmap targetBmp = (cropped != null) ? cropped : bmp;
                                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, 960, Math.round(960f * bmp.getHeight() / bmp.getWidth()), true);
+                                    Bitmap scaled = Bitmap.createScaledBitmap(targetBmp, 960, Math.round(960f * targetBmp.getHeight() / targetBmp.getWidth()), true);
                                     scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+                                    if (targetBmp != bmp) { targetBmp.recycle(); }
                                     String b64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                                     evalJs("if(window." + callbackName + ") window." + callbackName + "('" + escapeJs(val) + "', '" + escapeJs(b64) + "');");
                                 })
@@ -432,9 +433,9 @@ jobs:
                         Bitmap bmp = imageProxyToBitmap(image);
                         if (bmp != null) {
                             Bitmap cropped = cropToAspectRatio(bmp, getPreviewAspectRatio());
-                            if (cropped != bmp) { bmp.recycle(); bmp = cropped; }
+                            Bitmap targetBmp = (cropped != null) ? cropped : bmp;
                             ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                            Bitmap scaled = Bitmap.createScaledBitmap(bmp, 1280, Math.round(1280f * bmp.getHeight() / bmp.getWidth()), true);
+                            Bitmap scaled = Bitmap.createScaledBitmap(targetBmp, 1280, Math.round(1280f * targetBmp.getHeight() / targetBmp.getWidth()), true);
                             scaled.compress(Bitmap.CompressFormat.JPEG, 85, baos);
                             String b64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
                             evalJs("if(window." + callbackName + ") window." + callbackName + "('" + escapeJs(b64) + "');");
@@ -490,7 +491,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.8 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.9 OK")
           EOF
           python3 patch_v5.py
 
