@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK
+name: Build PLAKOR Vision Android APK (v5.0 CameraX Native)
 
 on:
   push:
@@ -35,9 +35,9 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: 6. Inject CAMERA Permission, Landscape, Volume Key & Clean Back Exit
+      - name: 6. Patch Android for CameraX + ML Kit + Transparent WebView
         run: |
-          cat << 'EOF' > patch_android.py
+          cat << 'EOF' > patch_v5.py
           import os, glob
 
           # 1) AndroidManifest.xml: CAMERA permission & landscape lock
@@ -60,72 +60,380 @@ jobs:
               f.write(xml)
           print("AndroidManifest.xml updated OK")
 
-          # 2) MainActivity.java: Volume key trigger + Clean Exit on Back button
+          # 2) android/app/build.gradle: Add CameraX + ML Kit Barcode Scanning
+          gradle_path = "android/app/build.gradle"
+          with open(gradle_path, "r", encoding="utf-8") as f:
+              gradle = f.read()
+          deps_to_add = """
+    def camerax_version = "1.3.4"
+    implementation "androidx.camera:camera-core:${camerax_version}"
+    implementation "androidx.camera:camera-camera2:${camerax_version}"
+    implementation "androidx.camera:camera-lifecycle:${camerax_version}"
+    implementation "androidx.camera:camera-view:${camerax_version}"
+    implementation "com.google.mlkit:barcode-scanning:17.2.0"
+"""
+          if "camera-core" not in gradle:
+              idx = gradle.find("dependencies {")
+              if idx != -1:
+                  insert_pos = idx + len("dependencies {")
+                  gradle = gradle[:insert_pos] + deps_to_add + gradle[insert_pos:]
+              with open(gradle_path, "w", encoding="utf-8") as f:
+                  f.write(gradle)
+          print("build.gradle updated OK")
+
+          # 3) Replace MainActivity.java with CameraX + ML Kit + Transparent WebView Host
           java_files = glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True)
           if not java_files:
               raise FileNotFoundError("MainActivity.java not found")
           main_java_path = java_files[0]
           with open(main_java_path, "r", encoding="utf-8") as f:
-              code = f.read()
+              orig = f.read()
 
-          if "import android.view.KeyEvent;" not in code:
-              code = code.replace(
-                  "import com.getcapacitor.BridgeActivity;",
-                  "import android.view.KeyEvent;\nimport android.os.Process;\nimport com.getcapacitor.BridgeActivity;",
-                  1
-              )
+          pkg_line = [line.strip() for line in orig.splitlines() if line.strip().startswith("package ")][0]
 
-          if "dispatchKeyEvent" not in code:
-              override_code = '''
-              @Override
-              public boolean dispatchKeyEvent(KeyEvent event) {
-                  int keyCode = event.getKeyCode();
-                  if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
-                      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
-                          runOnUiThread(() -> {
-                              if (getBridge() != null && getBridge().getWebView() != null) {
-                                  String keyName = (keyCode == KeyEvent.KEYCODE_VOLUME_UP) ? "VolumeUp" : "VolumeDown";
-                                  String js = "if (typeof flashRemoteBadge === 'function') flashRemoteBadge('" + keyName + "'); if (typeof handleRemoteButtonPress === 'function') handleRemoteButtonPress();";
-                                  getBridge().getWebView().evaluateJavascript(js, null);
-                              }
-                          });
-                      }
-                      return true; // 음량 조절 차단
-                  }
-                  return super.dispatchKeyEvent(event);
-              }
+          java_body = """
 
-              @Override
-              public void onBackPressed() {
-                  // 웹뷰 카메라 트랙 정리 후 앱 및 메모리 프로세스 완전 종료
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      getBridge().getWebView().evaluateJavascript("if (typeof stopCamera === 'function') stopCamera();", null);
-                  }
-                  finishAndRemoveTask();
-                  Process.killProcess(Process.myPid());
-                  System.exit(0);
-              }
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.graphics.ImageFormat;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.graphics.YuvImage;
+import android.os.Bundle;
+import android.os.Process;
+import android.util.Base64;
+import android.util.Size;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.widget.FrameLayout;
 
-              @Override
-              public void onResume() {
-                  super.onResume();
-                  // 백그라운드 복귀 시 카메라 자동 재활성화
-                  if (getBridge() != null && getBridge().getWebView() != null) {
-                      getBridge().getWebView().postDelayed(() -> {
-                          getBridge().getWebView().evaluateJavascript("if (typeof ensureCameraAlive === 'function') ensureCameraAlive();", null);
-                      }, 350);
-                  }
-              }
-          }'''
-              last_brace = code.rfind("}")
-              if last_brace != -1:
-                  code = code[:last_brace] + override_code
-              with open(main_java_path, "w", encoding="utf-8") as f:
-                  f.write(code)
-              print("MainActivity.java patched OK:", main_java_path)
+import androidx.annotation.NonNull;
+import androidx.camera.core.Camera;
+import androidx.camera.core.CameraSelector;
+import androidx.camera.core.FocusMeteringAction;
+import androidx.camera.core.ImageCapture;
+import androidx.camera.core.ImageCaptureException;
+import androidx.camera.core.ImageProxy;
+import androidx.camera.core.MeteringPoint;
+import androidx.camera.core.MeteringPointFactory;
+import androidx.camera.core.Preview;
+import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.view.PreviewView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.BridgeActivity;
+import com.google.common.util.concurrent.ListenableFuture;
+import com.google.mlkit.vision.barcode.BarcodeScanner;
+import com.google.mlkit.vision.barcode.BarcodeScanning;
+import com.google.mlkit.vision.common.InputImage;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+public class MainActivity extends BridgeActivity {
+    private static final int REQ_CAMERA = 1001;
+    private PreviewView previewView;
+    private Camera camera;
+    private ImageCapture imageCapture;
+    private ProcessCameraProvider cameraProvider;
+    private int lensFacing = CameraSelector.LENS_FACING_BACK;
+    private float currentZoom = 1.0f;
+    private ExecutorService cameraExecutor;
+    private BarcodeScanner barcodeScanner;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        cameraExecutor = Executors.newSingleThreadExecutor();
+        barcodeScanner = BarcodeScanning.getClient();
+
+        previewView = new PreviewView(this);
+        previewView.setScaleType(PreviewView.ScaleType.FIT_CENTER);
+        previewView.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+        ));
+
+        ViewGroup root = findViewById(android.R.id.content);
+        if (root != null) {
+            root.addView(previewView, 0);
+        }
+
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView wv = getBridge().getWebView();
+            wv.setBackgroundColor(Color.TRANSPARENT);
+            wv.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+            wv.addJavascriptInterface(new NativeCamBridge(), "NativeCam");
+        }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCameraX();
+        } else {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.CAMERA}, REQ_CAMERA);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CAMERA && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            startCameraX();
+        }
+    }
+
+    private void startCameraX() {
+        ListenableFuture<ProcessCameraProvider> future = ProcessCameraProvider.getInstance(this);
+        future.addListener(() -> {
+            try {
+                cameraProvider = future.get();
+                cameraProvider.unbindAll();
+
+                Preview preview = new Preview.Builder().build();
+                preview.setSurfaceProvider(previewView.getSurfaceProvider());
+
+                imageCapture = new ImageCapture.Builder()
+                        .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                        .setTargetResolution(new Size(1280, 960))
+                        .build();
+
+                CameraSelector selector = new CameraSelector.Builder()
+                        .requireLensFacing(lensFacing)
+                        .build();
+
+                camera = cameraProvider.bindToLifecycle(this, selector, preview, imageCapture);
+                if (camera != null) {
+                    camera.getCameraControl().setZoomRatio(currentZoom);
+                }
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }, ContextCompat.getMainExecutor(this));
+    }
+
+    private void evalJs(String js) {
+        runOnUiThread(() -> {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                getBridge().getWebView().evaluateJavascript(js, null);
+            }
+        });
+    }
+
+    private String escapeJs(String s) {
+        if (s == null) return "";
+        return s.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'").replace("\\n", " ").replace("\\r", " ");
+    }
+
+    private Bitmap imageProxyToBitmap(ImageProxy image) {
+        int rotation = image.getImageInfo().getRotationDegrees();
+        Bitmap bmp;
+        if (image.getFormat() == ImageFormat.JPEG) {
+            ByteBuffer buffer = image.getPlanes()[0].getBuffer();
+            byte[] bytes = new byte[buffer.remaining()];
+            buffer.get(bytes);
+            bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } else {
+            ImageProxy.PlaneProxy[] planes = image.getPlanes();
+            ByteBuffer yBuf = planes[0].getBuffer();
+            ByteBuffer uBuf = planes[1].getBuffer();
+            ByteBuffer vBuf = planes[2].getBuffer();
+            int ySize = yBuf.remaining();
+            int uSize = uBuf.remaining();
+            int vSize = vBuf.remaining();
+            byte[] nv21 = new byte[ySize + uSize + vSize];
+            yBuf.get(nv21, 0, ySize);
+            vBuf.get(nv21, ySize, vSize);
+            uBuf.get(nv21, ySize + vSize, uSize);
+            YuvImage yuv = new YuvImage(nv21, ImageFormat.NV21, image.getWidth(), image.getHeight(), null);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            yuv.compressToJpeg(new Rect(0, 0, image.getWidth(), image.getHeight()), 85, out);
+            byte[] jpgBytes = out.toByteArray();
+            bmp = BitmapFactory.decodeByteArray(jpgBytes, 0, jpgBytes.length);
+        }
+        if (bmp != null && rotation != 0) {
+            Matrix m = new Matrix();
+            m.postRotate(rotation);
+            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+        }
+        return bmp;
+    }
+
+    public class NativeCamBridge {
+        @JavascriptInterface
+        public boolean isAvailable() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void setZoom(float ratio) {
+            currentZoom = Math.max(1.0f, Math.min(8.0f, ratio));
+            runOnUiThread(() -> {
+                if (camera != null) {
+                    try {
+                        float max = camera.getCameraInfo().getZoomState().getValue() != null
+                                ? camera.getCameraInfo().getZoomState().getValue().getMaxZoomRatio() : 8.0f;
+                        camera.getCameraControl().setZoomRatio(Math.min(currentZoom, max));
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void switchCamera() {
+            lensFacing = (lensFacing == CameraSelector.LENS_FACING_BACK)
+                    ? CameraSelector.LENS_FACING_FRONT : CameraSelector.LENS_FACING_BACK;
+            runOnUiThread(() -> startCameraX());
+        }
+
+        @JavascriptInterface
+        public void focusAt(float nx, float ny) {
+            runOnUiThread(() -> {
+                if (camera != null && previewView != null) {
+                    try {
+                        MeteringPointFactory factory = previewView.getMeteringPointFactory();
+                        MeteringPoint pt = factory.createPoint(nx * previewView.getWidth(), ny * previewView.getHeight());
+                        FocusMeteringAction action = new FocusMeteringAction.Builder(pt, FocusMeteringAction.FLAG_AF | FocusMeteringAction.FLAG_AE)
+                                .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                                .build();
+                        camera.getCameraControl().startFocusAndMetering(action);
+                    } catch (Exception ignored) {}
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setPreviewVisible(boolean visible) {
+            runOnUiThread(() -> {
+                if (previewView != null) {
+                    previewView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void captureAndScanBarcode(String callbackName) {
+            if (imageCapture == null) {
+                evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');");
+                return;
+            }
+            imageCapture.takePicture(cameraExecutor, new ImageCapture.OnImageCapturedCallback() {
+                @Override
+                public void onCaptureSuccess(@NonNull ImageProxy image) {
+                    try {
+                        Bitmap bmp = imageProxyToBitmap(image);
+                        if (bmp == null) {
+                            evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');");
+                            return;
+                        }
+                        InputImage inputImage = InputImage.fromBitmap(bmp, 0);
+                        barcodeScanner.process(inputImage)
+                                .addOnSuccessListener(barcodes -> {
+                                    String val = "";
+                                    if (!barcodes.isEmpty() && barcodes.get(0).getRawValue() != null) {
+                                        val = barcodes.get(0).getRawValue().trim();
+                                    }
+                                    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                                    Bitmap scaled = Bitmap.createScaledBitmap(bmp, 960, Math.round(960f * bmp.getHeight() / bmp.getWidth()), true);
+                                    scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos);
+                                    String b64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                                    evalJs("if(window." + callbackName + ") window." + callbackName + "('" + escapeJs(val) + "', '" + escapeJs(b64) + "');");
+                                })
+                                .addOnFailureListener(e -> evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');"));
+                    } catch (Exception e) {
+                        evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');");
+                    } finally {
+                        image.close();
+                    }
+                }
+
+                @Override
+                public void onError(@NonNull ImageCaptureException exception) {
+                    evalJs("if(window." + callbackName + ") window." + callbackName + "('', '');");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void capturePhoto(String callbackName) {
+            if (imageCapture == null) {
+                evalJs("if(window." + callbackName + ") window." + callbackName + "('');");
+                return;
+            }
+            imageCapture.takePicture(cameraExecutor, new ImageCapture.OnImageCapturedCallback() {
+                @Override
+                public void onCaptureSuccess(@NonNull ImageProxy image) {
+                    try {
+                        Bitmap bmp = imageProxyToBitmap(image);
+                        if (bmp != null) {
+                            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                            Bitmap scaled = Bitmap.createScaledBitmap(bmp, 1280, Math.round(1280f * bmp.getHeight() / bmp.getWidth()), true);
+                            scaled.compress(Bitmap.CompressFormat.JPEG, 85, baos);
+                            String b64 = "data:image/jpeg;base64," + Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP);
+                            evalJs("if(window." + callbackName + ") window." + callbackName + "('" + escapeJs(b64) + "');");
+                        } else {
+                            evalJs("if(window." + callbackName + ") window." + callbackName + "('');");
+                        }
+                    } catch (Exception e) {
+                        evalJs("if(window." + callbackName + ") window." + callbackName + "('');");
+                    } finally {
+                        image.close();
+                    }
+                }
+
+                @Override
+                public void onError(@NonNull ImageCaptureException exception) {
+                    evalJs("if(window." + callbackName + ") window." + callbackName + "('');");
+                }
+            });
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                evalJs("if (typeof flashRemoteBadge === 'function') flashRemoteBadge('" + (keyCode == KeyEvent.KEYCODE_VOLUME_UP ? "VolumeUp" : "VolumeDown") + "'); if (typeof handleRemoteButtonPress === 'function') handleRemoteButtonPress();");
+            }
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        try {
+            if (cameraProvider != null) cameraProvider.unbindAll();
+            if (cameraExecutor != null) cameraExecutor.shutdownNow();
+        } catch (Exception ignored) {}
+        finishAndRemoveTask();
+        Process.killProcess(Process.myPid());
+        System.exit(0);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            startCameraX();
+        }
+    }
+}
+"""
+          with open(main_java_path, "w", encoding="utf-8") as f:
+              f.write(pkg_line + java_body)
+          print("MainActivity.java replaced with CameraX + ML Kit v5.0 OK")
           EOF
-          python3 patch_android.py
-          cat android/app/src/main/AndroidManifest.xml
+          python3 patch_v5.py
 
       - name: 7. Build Debug APK
         run: |
