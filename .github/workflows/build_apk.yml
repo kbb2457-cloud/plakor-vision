@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.3 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.4 CameraX Native)
 
 on:
   push:
@@ -159,7 +159,7 @@ jobs:
 
           previewView = new PreviewView(this);
           previewView.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
-          previewView.setScaleType(PreviewView.ScaleType.FIT_CENTER);
+          previewView.setScaleType(PreviewView.ScaleType.FILL_CENTER);
           previewView.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -458,7 +458,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.3 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.4 OK")
           EOF
           python3 patch_v5.py
 
