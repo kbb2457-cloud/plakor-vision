@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v4.6 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v4.7 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v4.6: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v4.7: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -346,7 +346,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v4.6</div>
+  <div class="brand">PLAKOR VISION v4.7</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -451,6 +451,8 @@
             <button class="zoom-preset-btn" onclick="setCameraZoom(6.0)">6x</button>
             <button class="zoom-preset-btn" onclick="setCameraZoom(8.0)">8x</button>
           </div>
+          <div class="focus-ring" id="regFocusRing"></div>
+          <video id="regVideo" autoplay playsinline muted style="display:none;"></video>
           <canvas id="regCanvas"></canvas>
         </div>
       </div>
@@ -597,6 +599,7 @@
 
 <script>
   let videoEl = document.getElementById('video');
+  let regVideoEl = document.getElementById('regVideo');
   let overlayCanvas = document.getElementById('overlayCanvas');
   let overlayCtx = overlayCanvas.getContext('2d');
   let procCanvas = document.getElementById('procCanvas');
@@ -829,8 +832,13 @@
 
     // 하드웨어 줌 한계를 초과한 나머지 배율은 디지털 확대
     const digitalRatio = currentZoom / appliedHardwareZoom;
+    const tf = digitalRatio > 1.01 ? `scale(${digitalRatio})` : 'scale(1)';
     videoEl.style.transformOrigin = 'center center';
-    videoEl.style.transform = digitalRatio > 1.01 ? `scale(${digitalRatio})` : 'scale(1)';
+    videoEl.style.transform = tf;
+    if (regVideoEl) {
+      regVideoEl.style.transformOrigin = 'center center';
+      regVideoEl.style.transform = tf;
+    }
   }
 
   function drawZoomedSourceToContext(ctx, srcEl, srcW, srcH, dstX, dstY, dstW, dstH) {
@@ -931,6 +939,10 @@
 
       videoEl.srcObject = stream;
       await videoEl.play();
+      if (regVideoEl) {
+        regVideoEl.srcObject = stream;
+        regVideoEl.play().catch(() => {});
+      }
       cameraReady = true;
       testStaticImage = null;
       fallbackEl.classList.remove('show');
@@ -961,6 +973,7 @@
         });
         videoEl.srcObject = null;
       }
+      if (regVideoEl) regVideoEl.srcObject = null;
       cameraReady = false;
     } catch (e) {}
   }
@@ -1024,10 +1037,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v4_6', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v4_6' });
+        await sqlite.createConnection({ database: 'fastener_check_v4_7', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v4_7' });
         await sqlite.execute({
-          database: 'fastener_check_v4_6',
+          database: 'fastener_check_v4_7',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1056,10 +1069,10 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v4_6', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v4_7', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_6') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
       list.push({
         item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
         mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
@@ -1067,9 +1080,9 @@
         barcode_master: params[7], barcode_rule: params[8],
         master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v4_6', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_6') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
       const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
@@ -1079,30 +1092,30 @@
           barcode_master: params[7], barcode_rule: params[8],
           master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v4_6', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_6') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v4_6', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_6') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_7') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
         result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
         inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v4_6', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v4_7', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v4_6', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v4_7', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_6') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_6') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_7') || '[]');
     return [];
   }
 
@@ -1300,17 +1313,50 @@
     const ch = box.clientHeight;
     if (cw === 0 || ch === 0) return;
 
-    regCanvas.width = cw;
-    regCanvas.height = ch;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (regCanvas.width !== Math.round(cw * dpr) || regCanvas.height !== Math.round(ch * dpr)) {
+      regCanvas.width = Math.round(cw * dpr);
+      regCanvas.height = Math.round(ch * dpr);
+    }
     const ctx = regCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // 라이브 미리보기 중일 때는 <video> 원본을 직접 보여주어 검사실행 탭과 100% 동일한 선명한 화질 유지
+    if (isLivePreview && cameraReady && videoEl.readyState >= 2) {
+      if (regVideoEl && regVideoEl.style.display !== 'block') {
+        regVideoEl.style.display = 'block';
+      }
+      ctx.clearRect(0, 0, cw, ch);
+
+      const srcW = videoEl.videoWidth || 1280;
+      const srcH = videoEl.videoHeight || 720;
+      const scale = Math.min(cw / srcW, ch / srcH);
+      const drawW = srcW * scale;
+      const drawH = srcH * scale;
+      const offsetX = (cw - drawW) / 2;
+      const offsetY = (ch - drawH) / 2;
+      regRenderBox = { x: offsetX, y: offsetY, w: drawW, h: drawH };
+
+      // 바코드/복합 모드일 때는 투명 캔버스 위에 중앙 조준 박스만 깔끔하게 오버레이
+      if (regInspectMode === 'BARCODE' || regInspectMode === 'BOTH') {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 6]);
+        const bw = drawW * 0.65, bh = drawH * 0.45;
+        ctx.strokeRect(offsetX + (drawW - bw) / 2, offsetY + (drawH - bh) / 2, bw, bh);
+        ctx.setLineDash([]);
+      }
+      return;
+    }
+
+    // 사진 촬영 고정(masterSnapshot) 또는 업로드 이미지 표시 모드
+    if (regVideoEl && regVideoEl.style.display !== 'none') {
+      regVideoEl.style.display = 'none';
+    }
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, cw, ch);
 
-    let src = isLivePreview ? (cameraReady ? videoEl : null) : masterSnapshot;
-    let srcW = isLivePreview ? videoEl.videoWidth : (masterSnapshot ? masterSnapshot.width : 0);
-    let srcH = isLivePreview ? videoEl.videoHeight : (masterSnapshot ? masterSnapshot.height : 0);
-
-    if (!src || srcW === 0 || srcH === 0) {
+    if (!masterSnapshot) {
       ctx.fillStyle = '#94a3b8';
       ctx.font = '14px sans-serif';
       ctx.textAlign = 'center';
@@ -1318,6 +1364,8 @@
       return;
     }
 
+    const srcW = masterSnapshot.width;
+    const srcH = masterSnapshot.height;
     const scale = Math.min(cw / srcW, ch / srcH);
     const drawW = srcW * scale;
     const drawH = srcH * scale;
@@ -1325,19 +1373,14 @@
     const offsetY = (ch - drawH) / 2;
     regRenderBox = { x: offsetX, y: offsetY, w: drawW, h: drawH };
 
-    if (isLivePreview) {
-      drawZoomedSourceToContext(ctx, src, srcW, srcH, offsetX, offsetY, drawW, drawH);
-    } else {
-      ctx.drawImage(src, offsetX, offsetY, drawW, drawH);
-    }
+    ctx.drawImage(masterSnapshot, offsetX, offsetY, drawW, drawH);
 
-    // 바코드 모드일 때는 중앙 스캔 가이드 박스 표시
     if (regInspectMode === 'BARCODE' || regInspectMode === 'BOTH') {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 2;
       ctx.setLineDash([8, 6]);
       const bw = drawW * 0.65, bh = drawH * 0.45;
-      ctx.strokeRect(offsetX + (drawW - bw)/2, offsetY + (drawH - bh)/2, bw, bh);
+      ctx.strokeRect(offsetX + (drawW - bw) / 2, offsetY + (drawH - bh) / 2, bw, bh);
       ctx.setLineDash([]);
     }
 
@@ -1366,11 +1409,22 @@
   }
 
   function handleRegCanvasTap(e) {
-    if (regInspectMode === 'BARCODE') return; // 바코드 전용 모드에서는 원 지정 불필요
     if (isLivePreview) {
-      alert('먼저 [사진 촬영] 또는 [사진 업로드]로 화면을 고정한 뒤 위치를 터치해 주세요.');
+      // 라이브 미리보기 중 화면 터치 시 검사실행 탭과 동일하게 터치 초점(AF) 작동
+      const box = document.getElementById('regCamBox');
+      const ring = document.getElementById('regFocusRing');
+      if (box && ring) {
+        const r = box.getBoundingClientRect();
+        ring.style.left = (e.clientX - r.left) + 'px';
+        ring.style.top = (e.clientY - r.top) + 'px';
+        ring.classList.add('show');
+        clearTimeout(window._regFocusRingTimer);
+        window._regFocusRingTimer = setTimeout(() => ring.classList.remove('show'), 850);
+      }
+      triggerAutoFocus(false);
       return;
     }
+    if (regInspectMode === 'BARCODE') return; // 바코드 전용 모드에서는 원 지정 불필요
     const rect = e.currentTarget.getBoundingClientRect();
     const tapX = e.clientX - rect.left;
     const tapY = e.clientY - rect.top;
@@ -2358,11 +2412,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v4_6SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v4_7SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_6SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_7SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2382,7 +2436,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_6') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_7') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2397,7 +2451,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v4_6', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v4_7', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
