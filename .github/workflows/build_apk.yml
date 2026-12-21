@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.5 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.6 CameraX Native)
 
 on:
   push:
@@ -238,6 +238,31 @@ jobs:
           return s.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'").replace("\\n", " ").replace("\\r", " ");
           }
 
+          private Bitmap cropToAspectRatio(Bitmap src, float targetRatio) {
+          if (src == null || src.getWidth() <= 0 || src.getHeight() <= 0 || targetRatio <= 0f) return src;
+          int sw = src.getWidth();
+          int sh = src.getHeight();
+          float srcRatio = (float) sw / (float) sh;
+          if (Math.abs(srcRatio - targetRatio) < 0.02f) return src;
+          int cropW = sw;
+          int cropH = sh;
+          if (srcRatio > targetRatio) {
+            cropW = Math.max(1, Math.round(sh * targetRatio));
+          } else {
+            cropH = Math.max(1, Math.round(sw / targetRatio));
+          }
+          int x = Math.max(0, (sw - cropW) / 2);
+          int y = Math.max(0, (sh - cropH) / 2);
+          return Bitmap.createBitmap(src, x, y, cropW, cropH);
+          }
+
+          private float getPreviewAspectRatio() {
+          if (previewView != null && previewView.getWidth() > 0 && previewView.getHeight() > 0) {
+            return (float) previewView.getWidth() / (float) previewView.getHeight();
+          }
+          return 16f / 9f;
+          }
+
           private Bitmap imageProxyToBitmap(ImageProxy image) {
           int rotation = image.getImageInfo().getRotationDegrees();
           Bitmap bmp;
@@ -368,6 +393,8 @@ jobs:
                                     if (!barcodes.isEmpty() && barcodes.get(0).getRawValue() != null) {
                                         val = barcodes.get(0).getRawValue().trim();
                                     }
+                                    Bitmap cropped = cropToAspectRatio(bmp, getPreviewAspectRatio());
+                                    if (cropped != bmp) { bmp.recycle(); bmp = cropped; }
                                     ByteArrayOutputStream baos = new ByteArrayOutputStream();
                                     Bitmap scaled = Bitmap.createScaledBitmap(bmp, 960, Math.round(960f * bmp.getHeight() / bmp.getWidth()), true);
                                     scaled.compress(Bitmap.CompressFormat.JPEG, 82, baos);
@@ -401,6 +428,8 @@ jobs:
                     try {
                         Bitmap bmp = imageProxyToBitmap(image);
                         if (bmp != null) {
+                            Bitmap cropped = cropToAspectRatio(bmp, getPreviewAspectRatio());
+                            if (cropped != bmp) { bmp.recycle(); bmp = cropped; }
                             ByteArrayOutputStream baos = new ByteArrayOutputStream();
                             Bitmap scaled = Bitmap.createScaledBitmap(bmp, 1280, Math.round(1280f * bmp.getHeight() / bmp.getWidth()), true);
                             scaled.compress(Bitmap.CompressFormat.JPEG, 85, baos);
@@ -458,7 +487,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.5 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.6 OK")
           EOF
           python3 patch_v5.py
 
