@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v4.4 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v4.5 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v4.4: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v4.5: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -346,7 +346,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v4.4</div>
+  <div class="brand">PLAKOR VISION v4.5</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -949,6 +949,52 @@
     }
   }
 
+  
+  // ==========================================
+  // 앱 종료/복귀 시 카메라 자동 해제 및 재연결
+  // ==========================================
+  function stopCamera() {
+    try {
+      if (videoEl && videoEl.srcObject) {
+        videoEl.srcObject.getTracks().forEach(t => {
+          try { t.stop(); } catch (e) {}
+        });
+        videoEl.srcObject = null;
+      }
+      cameraReady = false;
+    } catch (e) {}
+  }
+
+  async function ensureCameraAlive() {
+    if (testStaticImage) return;
+    let alive = false;
+    if (videoEl && videoEl.srcObject) {
+      const tracks = videoEl.srcObject.getVideoTracks();
+      if (tracks.length > 0 && tracks[0].readyState === 'live') {
+        alive = true;
+      }
+    }
+    if (!alive || !cameraReady) {
+      await startCamera();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopCamera();
+    } else {
+      setTimeout(() => ensureCameraAlive(), 300);
+    }
+  });
+
+  window.addEventListener('pageshow', () => {
+    setTimeout(() => ensureCameraAlive(), 300);
+  });
+
+  window.addEventListener('beforeunload', () => {
+    stopCamera();
+  });
+
   async function switchCamera() {
     currentFacing = currentFacing === 'environment' ? 'user' : 'environment';
     await startCamera();
@@ -978,10 +1024,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v4_4', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v4_4' });
+        await sqlite.createConnection({ database: 'fastener_check_v4_5', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v4_5' });
         await sqlite.execute({
-          database: 'fastener_check_v4_4',
+          database: 'fastener_check_v4_5',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1010,10 +1056,10 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v4_4', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v4_5', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_5') || '[]');
       list.push({
         item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
         mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
@@ -1021,9 +1067,9 @@
         barcode_master: params[7], barcode_rule: params[8],
         master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_5', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_5') || '[]');
       const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
@@ -1033,30 +1079,30 @@
           barcode_master: params[7], barcode_rule: params[8],
           master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v4_5', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_5') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v4_4', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v4_5', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_4') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_5') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
         result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
         inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v4_4', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v4_5', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v4_4', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v4_5', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_4') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_4') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_5') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_5') || '[]');
     return [];
   }
 
@@ -2263,11 +2309,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v4_4SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v4_5SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_4SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_5SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2287,7 +2333,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_4') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_5') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2302,7 +2348,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v4_4', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v4_5', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
