@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>PLAKOR 비전검사기 v4.7 (8배 줌 & 화스너/바코드 이종검사)</title>
+  <title>PLAKOR 비전검사기 v5.0 (8배 줌 & 화스너/바코드 이종검사)</title>
   <!-- 오프라인에서도 1D/2D 바코드·QR 인식을 보완하는 경량 ZXing 라이브러리 (WebView 내장 BarcodeDetector 우선 사용) -->
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
@@ -227,7 +227,7 @@
     body.is-fullscreen .wide-split { gap: 5px; }
     
   
-    /* v4.7: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
+    /* v5.0: 화면 크기별 자동 리사이징 (스크롤 방지) 및 메뉴 버튼 동일 크기 고정 */
     html, body {
       width: 100vw !important;
       height: 100vh !important;
@@ -314,6 +314,33 @@
       transform: translate(-50%, -50%) scale(1);
     }
 
+  
+    /* v5.0 CameraX 네이티브 연동 시 WebView 배경 투명화 -> 뒤쪽 PreviewView가 실시간으로 보임 */
+    body.native-cam {
+      background: transparent !important;
+    }
+    body.native-cam main {
+      background: transparent !important;
+    }
+    body.native-cam #tab-inspect .cam-wrapper,
+    body.native-cam #tab-register.live-mode .cam-wrapper {
+      background: transparent !important;
+    }
+    body.native-cam #video,
+    body.native-cam #regVideo {
+      display: none !important;
+    }
+    body.native-cam .tab-page#tab-logs,
+    body.native-cam .tab-page#tab-settings {
+      background: var(--bg) !important;
+    }
+    body.native-cam #tab-inspect .split-right,
+    body.native-cam #tab-register .split-right {
+      background: rgba(15, 23, 42, 0.96);
+      padding: 6px;
+      border-radius: 10px;
+    }
+
   </style>
 </head>
 <body>
@@ -346,7 +373,7 @@
 </div>
 
 <header>
-  <div class="brand">PLAKOR VISION v4.7</div>
+  <div class="brand">PLAKOR VISION v5.0</div>
   <div class="header-right">
     <div class="remote-badge" id="remoteBadge">📡 리모컨 대기</div>
     <button class="btn btn-primary" id="btnFullscreen" style="padding:4px 8px; font-size:11px;" onclick="toggleImmersiveFullscreen()">⛶ 전체화면</button>
@@ -635,6 +662,7 @@
   let config = { minPx: 30, tolerance: 1.4, ngLock: true, remoteUnlock: true };
   let sqliteDB = null;
   let isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform());
+  let hasNativeCam = !!(window.NativeCam && typeof window.NativeCam.isAvailable === 'function' && window.NativeCam.isAvailable());
 
   // 바코드 디코더 인스턴스 초기화
   let nativeBarcodeDetector = null;
@@ -732,7 +760,18 @@
     }
   }
 
-  async function triggerAutoFocus(showNotice = false) {
+  async function triggerAutoFocus(showNotice = false, nx = 0.5, ny = 0.5) {
+    if (hasNativeCam) {
+      try { window.NativeCam.focusAt(nx, ny); } catch (e) {}
+      if (showNotice) {
+        const btn = document.getElementById('btnFocus');
+        if (btn) {
+          btn.innerText = '🎯 초점완료';
+          setTimeout(() => { btn.innerText = '🎯 초점'; }, 900);
+        }
+      }
+      return;
+    }
     if (!videoEl.srcObject) {
       if (showNotice) alert('카메라가 연결되어 있지 않습니다.');
       return;
@@ -776,7 +815,10 @@
       clearTimeout(window._focusRingTimer);
       window._focusRingTimer = setTimeout(() => ring.classList.remove('show'), 850);
     }
-    triggerAutoFocus(false);
+    const rect = box ? box.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    const nx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const ny = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    triggerAutoFocus(false, nx, ny);
   }
 
   async function forceLandscape() {
@@ -813,6 +855,12 @@
     document.getElementById('saveZoomBadge').innerText = zStr;
 
     appliedHardwareZoom = 1.0;
+
+    if (hasNativeCam) {
+      try { window.NativeCam.setZoom(currentZoom); } catch (e) {}
+      appliedHardwareZoom = currentZoom;
+      return;
+    }
 
     if (videoEl.srcObject) {
       const track = videoEl.srcObject.getVideoTracks()[0];
@@ -915,6 +963,17 @@
   }
 
   async function startCamera() {
+    if (hasNativeCam) {
+      document.body.classList.add('native-cam');
+      document.getElementById('tab-register').classList.add('live-mode');
+      try { window.NativeCam.setPreviewVisible(true); } catch (e) {}
+      cameraReady = true;
+      testStaticImage = null;
+      document.getElementById('camFallback').classList.remove('show');
+      document.getElementById('dbStatus').innerText = 'CameraX + ML Kit';
+      await setCameraZoom(currentZoom);
+      return;
+    }
     const fallbackEl = document.getElementById('camFallback');
     const errMsgEl = document.getElementById('camErrMsg');
 
@@ -1009,6 +1068,10 @@
   });
 
   async function switchCamera() {
+    if (hasNativeCam) {
+      try { window.NativeCam.switchCamera(); } catch (e) {}
+      return;
+    }
     currentFacing = currentFacing === 'environment' ? 'user' : 'environment';
     await startCamera();
   }
@@ -1037,10 +1100,10 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.CapacitorSQLite) {
       try {
         const sqlite = window.Capacitor.Plugins.CapacitorSQLite;
-        await sqlite.createConnection({ database: 'fastener_check_v4_7', version: 1, encrypted: false, mode: 'no-encryption' });
-        await sqlite.open({ database: 'fastener_check_v4_7' });
+        await sqlite.createConnection({ database: 'fastener_check_v5_0', version: 1, encrypted: false, mode: 'no-encryption' });
+        await sqlite.open({ database: 'fastener_check_v5_0' });
         await sqlite.execute({
-          database: 'fastener_check_v4_7',
+          database: 'fastener_check_v5_0',
           statements: `
             CREATE TABLE IF NOT EXISTS master_items (
               item_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1069,10 +1132,10 @@
 
   async function dbRun(sql, params = []) {
     if (sqliteDB) {
-      return await sqliteDB.run({ database: 'fastener_check_v4_7', statement: sql, values: params });
+      return await sqliteDB.run({ database: 'fastener_check_v5_0', statement: sql, values: params });
     }
     if (sql.startsWith('INSERT INTO master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v5_0') || '[]');
       list.push({
         item_id: Date.now(), car_model: params[0], part_no: params[1], part_name: params[2],
         mold_name: params[0] + (params[2] ? ' ' + params[2] : ''),
@@ -1080,9 +1143,9 @@
         barcode_master: params[7], barcode_rule: params[8],
         master_img: params[9], zoom_level: params[10], created_at: params[11]
       });
-      localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v5_0', JSON.stringify(list));
     } else if (sql.startsWith('UPDATE master_items')) {
-      const list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
+      const list = JSON.parse(localStorage.getItem('plakor_masters_v5_0') || '[]');
       const idx = list.findIndex(x => x.item_id === params[11]);
       if (idx >= 0) {
         list[idx] = {
@@ -1092,30 +1155,30 @@
           barcode_master: params[7], barcode_rule: params[8],
           master_img: params[9], zoom_level: params[10]
         };
-        localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
+        localStorage.setItem('plakor_masters_v5_0', JSON.stringify(list));
       }
     } else if (sql.startsWith('DELETE FROM master_items')) {
-      let list = JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
+      let list = JSON.parse(localStorage.getItem('plakor_masters_v5_0') || '[]');
       list = list.filter(x => x.item_id !== params[0]);
-      localStorage.setItem('plakor_masters_v4_7', JSON.stringify(list));
+      localStorage.setItem('plakor_masters_v5_0', JSON.stringify(list));
     } else if (sql.startsWith('INSERT INTO inspection_logs')) {
-      const logs = JSON.parse(localStorage.getItem('plakor_logs_v4_7') || '[]');
+      const logs = JSON.parse(localStorage.getItem('plakor_logs_v5_0') || '[]');
       logs.unshift({
         log_id: Date.now(), inspected_at: params[0], car_model: params[1], part_no: params[2], part_name: params[3], mold_name: params[4],
         result: params[5], detected_count: params[6], expected_count: params[7], missing_points: params[8], ng_img: params[9] || '',
         inspect_mode: params[10] || '', standard_info: params[11] || '', detected_info: params[12] || '', ng_reason: params[13] || '', ng_img_name: params[14] || ''
       });
-      localStorage.setItem('plakor_logs_v4_7', JSON.stringify(logs));
+      localStorage.setItem('plakor_logs_v5_0', JSON.stringify(logs));
     }
   }
 
   async function dbQuery(sql, params = []) {
     if (sqliteDB) {
-      const res = await sqliteDB.query({ database: 'fastener_check_v4_7', statement: sql, values: params });
+      const res = await sqliteDB.query({ database: 'fastener_check_v5_0', statement: sql, values: params });
       return res.values || [];
     }
-    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v4_7') || '[]');
-    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v4_7') || '[]');
+    if (sql.includes('master_items')) return JSON.parse(localStorage.getItem('plakor_masters_v5_0') || '[]');
+    if (sql.includes('inspection_logs')) return JSON.parse(localStorage.getItem('plakor_logs_v5_0') || '[]');
     return [];
   }
 
@@ -1208,8 +1271,68 @@
     return c;
   }
 
+
+  // 네이티브 CameraX + ML Kit 브리지 헬퍼
+  function nativeCapturePhoto() {
+    return new Promise((resolve) => {
+      const cb = '_nativePhotoCb_' + Date.now();
+      window[cb] = (b64) => {
+        delete window[cb];
+        resolve(b64 || '');
+      };
+      try {
+        window.NativeCam.capturePhoto(cb);
+      } catch (e) {
+        delete window[cb];
+        resolve('');
+      }
+    });
+  }
+
+  function nativeCaptureAndScanBarcode() {
+    return new Promise((resolve) => {
+      const cb = '_nativeBcCb_' + Date.now();
+      window[cb] = (val, b64) => {
+        delete window[cb];
+        resolve({ rawValue: val || '', imageB64: b64 || '' });
+      };
+      try {
+        window.NativeCam.captureAndScanBarcode(cb);
+      } catch (e) {
+        delete window[cb];
+        resolve({ rawValue: '', imageB64: '' });
+      }
+    });
+  }
+
+  function dataUrlToCanvas(dataUrl, w = 960, h = 720) {
+    return new Promise((resolve) => {
+      if (!dataUrl) return resolve(null);
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c);
+      };
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+  }
+
   // 등록 화면에서 현재 카메라 영상의 바코드/QR을 즉시 읽어 기준값 칸에 자동 입력
   async function scanMasterBarcodeFromCamera() {
+    if (hasNativeCam) {
+      const res = await nativeCaptureAndScanBarcode();
+      if (res && res.rawValue) {
+        document.getElementById('regBarcodeValue').value = res.rawValue;
+        playOkChime();
+        alert(`ML Kit 스캔 성공!\n읽힌 내용: ${res.rawValue}`);
+      } else {
+        alert('바코드 또는 QR 코드를 인식하지 못했습니다. 초점을 맞추거나 거리를 조절해 다시 눌러주세요.');
+      }
+      return;
+    }
     const src = getActiveSource();
     if (!src) return alert('카메라가 연결되지 않았습니다.');
 
@@ -1256,9 +1379,35 @@
     if (!isLivePreview) {
       isLivePreview = true;
       masterSnapshot = null;
+      document.getElementById('tab-register').classList.add('live-mode');
+      if (hasNativeCam) {
+        try { window.NativeCam.setPreviewVisible(true); } catch (e) {}
+      }
       document.getElementById('btnCaptureMaster').innerText = '📷 사진 촬영';
       document.getElementById('btnCaptureMaster').className = 'btn btn-primary';
       setRegInspectMode(regInspectMode);
+      return;
+    }
+
+    if (hasNativeCam) {
+      nativeCapturePhoto().then((b64) => {
+        if (!b64) return alert('네이티브 카메라 촬영에 실패했습니다.');
+        const img = new Image();
+        img.onload = () => {
+          const snapCanvas = document.createElement('canvas');
+          snapCanvas.width = img.width;
+          snapCanvas.height = img.height;
+          snapCanvas.getContext('2d').drawImage(img, 0, 0);
+          masterSnapshot = snapCanvas;
+          isLivePreview = false;
+          document.getElementById('tab-register').classList.remove('live-mode');
+          try { window.NativeCam.setPreviewVisible(false); } catch (e) {}
+          document.getElementById('btnCaptureMaster').innerText = '🔄 다시 촬영';
+          document.getElementById('btnCaptureMaster').className = 'btn btn-ng';
+          document.getElementById('regGuideText').innerText = `CameraX 줌 ${currentZoom.toFixed(1)}x 고화질 촬영 완료!`;
+        };
+        img.src = b64;
+      });
       return;
     }
 
@@ -1320,6 +1469,20 @@
     }
     const ctx = regCanvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // CameraX 네이티브 라이브 모드일 때는 투명 캔버스 위에 가이드 박스만 표시
+    if (hasNativeCam && isLivePreview) {
+      ctx.clearRect(0, 0, cw, ch);
+      if (regInspectMode === 'BARCODE' || regInspectMode === 'BOTH') {
+        const bw = cw * 0.65, bh = ch * 0.45;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 6]);
+        ctx.strokeRect((cw - bw) / 2, (ch - bh) / 2, bw, bh);
+        ctx.setLineDash([]);
+      }
+      return;
+    }
 
     // 라이브 미리보기 중일 때는 <video> 원본을 직접 보여주어 검사실행 탭과 100% 동일한 선명한 화질 유지
     if (isLivePreview && cameraReady && videoEl.readyState >= 2) {
@@ -1843,15 +2006,39 @@
       alert('먼저 [품목 등록]에서 마스터 품목을 등록해 주세요.');
       return;
     }
-    if (!getActiveSource()) {
-      alert('카메라가 연결되지 않았습니다. 상단 [전환] 또는 [카메라 다시 연결]을 눌러주세요.');
-      return;
-    }
-
     const mMode = activeItem.inspect_mode || 'FASTENER';
     const w = 960, h = 720;
-    const frame = captureFrameToProc(w, h);
-    if (!frame) return;
+    let frame = null;
+    let nativeBcResult = null;
+
+    if (hasNativeCam && !testStaticImage) {
+      if (mMode === 'BARCODE' || mMode === 'BOTH') {
+        const res = await nativeCaptureAndScanBarcode();
+        nativeBcResult = res.rawValue || '';
+        const c = await dataUrlToCanvas(res.imageB64, w, h);
+        if (c) {
+          procCanvas.width = w; procCanvas.height = h;
+          procCtx.drawImage(c, 0, 0, w, h);
+          frame = procCtx.getImageData(0, 0, w, h);
+        }
+      } else {
+        const b64 = await nativeCapturePhoto();
+        const c = await dataUrlToCanvas(b64, w, h);
+        if (c) {
+          procCanvas.width = w; procCanvas.height = h;
+          procCtx.drawImage(c, 0, 0, w, h);
+          frame = procCtx.getImageData(0, 0, w, h);
+        }
+      }
+      if (!frame) return alert('네이티브 카메라 캡처에 실패했습니다.');
+    } else {
+      if (!getActiveSource()) {
+        alert('카메라가 연결되지 않았습니다. 상단 [전환] 또는 [카메라 다시 연결]을 눌러주세요.');
+        return;
+      }
+      frame = captureFrameToProc(w, h);
+      if (!frame) return;
+    }
     const data = frame.data;
 
     let fastenerOk = true;
@@ -1892,8 +2079,13 @@
 
     if (mMode === 'BARCODE' || mMode === 'BOTH') {
       barcodeChecked = true;
-      const sharpBcCanvas = await captureSharpFrameForBarcode();
-      const decoded = await decodeBarcodeFromCanvas(sharpBcCanvas || procCanvas);
+      let decoded = null;
+      if (hasNativeCam && !testStaticImage) {
+        decoded = nativeBcResult ? { rawValue: nativeBcResult, format: 'MLKIT' } : null;
+      } else {
+        const sharpBcCanvas = await captureSharpFrameForBarcode();
+        decoded = await decodeBarcodeFromCanvas(sharpBcCanvas || procCanvas);
+      }
       const scannedEl = document.getElementById('lblScannedBarcode');
 
       if (!decoded || !decoded.rawValue) {
@@ -2412,11 +2604,11 @@
     if (isNativeCapacitor && window.Capacitor.Plugins.Filesystem && window.Capacitor.Plugins.Share) {
       try {
         const uriRes = await window.Capacitor.Plugins.Filesystem.getUri({
-          path: '../databases/fastener_check_v4_7SQLite.db', directory: 'DATA'
+          path: '../databases/fastener_check_v5_0SQLite.db', directory: 'DATA'
         });
         await window.Capacitor.Plugins.Share.share({ title: 'SQLite DB 원본 백업', url: uriRes.uri });
       } catch (e) {
-        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v4_7SQLite.db');
+        alert('DB 파일 위치: 내부저장소/Android/data/com.plakor.vision.inspector/databases/fastener_check_v5_0SQLite.db');
       }
     } else {
       alert('APK 설치 버전에서 스마트폰 내부 SQLite .db 파일을 직접 공유/백업할 수 있습니다.');
@@ -2429,6 +2621,10 @@
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
     document.getElementById('tab-' + tabName).classList.add('active');
     btnEl.classList.add('active');
+    if (hasNativeCam) {
+      const showCam = (tabName === 'inspect' || (tabName === 'register' && isLivePreview));
+      try { window.NativeCam.setPreviewVisible(showCam); } catch (e) {}
+    }
     if (tabName === 'logs') loadLogs();
     if (tabName === 'inspect' && !cameraReady && !testStaticImage) startCamera();
   }
@@ -2436,7 +2632,7 @@
   function toggleChip(el) { el.classList.toggle('selected'); }
 
   function loadSettings() {
-    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v4_7') || 'null');
+    const saved = JSON.parse(localStorage.getItem('plakor_cfg_v5_0') || 'null');
     if (saved) config = saved;
     document.getElementById('cfgMinPx').value = config.minPx;
     document.getElementById('lblMinPx').innerText = config.minPx;
@@ -2451,7 +2647,7 @@
     config.tolerance = parseFloat(document.getElementById('cfgTolerance').value);
     config.ngLock = document.getElementById('cfgNgLock').checked;
     config.remoteUnlock = document.getElementById('cfgRemoteUnlock').checked;
-    localStorage.setItem('plakor_cfg_v4_7', JSON.stringify(config));
+    localStorage.setItem('plakor_cfg_v5_0', JSON.stringify(config));
     alert('검사 감도 및 리모컨 설정이 저장되었습니다.');
   }
 </script>
