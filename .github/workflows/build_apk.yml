@@ -1,4 +1,4 @@
-name: Build PLAKOR Vision Android APK (v5.7 CameraX Native)
+name: Build PLAKOR Vision Android APK (v5.8 CameraX Native)
 
 on:
   push:
@@ -74,8 +74,8 @@ jobs:
           """
           if "camera-core" not in gradle:
               import re
-          m = re.search(r"dependencies\s*\{", gradle)
-          idx = m.end() - len("dependencies {") if m else -1
+              m = re.search(r"dependencies\s*\{", gradle)
+              idx = m.end() - len("dependencies {") if m else -1
               if idx != -1:
                   insert_pos = idx + len("dependencies {")
                   gradle = gradle[:insert_pos] + deps_to_add + gradle[insert_pos:]
@@ -490,7 +490,7 @@ jobs:
           """
           with open(main_java_path, "w", encoding="utf-8") as f:
               f.write(pkg_line + java_body)
-          print("MainActivity.java replaced with CameraX + ML Kit v5.7 OK")
+          print("MainActivity.java replaced with CameraX + ML Kit v5.8 OK")
           EOF
           python3 patch_v5.py
 
